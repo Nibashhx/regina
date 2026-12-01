@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sincronizar letra</title>
+<style>
+  :root{--bg:#12070a;--ink:#fddfb6;--dim:#a98f73;--acc:#ff6b81}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,Segoe UI,Arial,sans-serif;padding:16px;max-width:760px;margin-inline:auto}
+  h1{font-size:1.3rem;margin:.2rem 0 .6rem}
+  p,li{color:var(--dim)} ol{padding-left:1.2rem}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:.7rem 0}
+  button,select,input{font:inherit;color:var(--ink);background:#2a1114;border:1px solid #5a2a2f;border-radius:10px;padding:.6rem .9rem}
+  button{cursor:pointer} button.go{background:var(--acc);border-color:var(--acc);color:#220608;font-weight:700}
+  #mark{width:100%;min-height:120px;font-size:1.6rem;font-weight:800;background:var(--acc);color:#220608;border-color:var(--acc)}
+  #mark:disabled{opacity:.35}
+  #now{font-size:1.15rem;min-height:3.2em;padding:.8rem;border:1px dashed #5a2a2f;border-radius:10px;margin:.6rem 0}
+  #now b{color:var(--acc)}
+  #t{font-variant-numeric:tabular-nums;font-size:1.4rem}
+  #list{margin:.6rem 0;padding:0;list-style:none;max-height:260px;overflow:auto;border:1px solid #3a1a1e;border-radius:10px}
+  #list li{display:flex;gap:10px;padding:.35rem .7rem;border-bottom:1px solid #2a1114;color:var(--dim)}
+  #list li.done{color:var(--ink)} #list li.next{color:var(--acc);background:#1d0b0e}
+  #list li span.n{width:2.2em;opacity:.6} #list li span.tm{width:5em;font-variant-numeric:tabular-nums} #list li span.tx{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  textarea{width:100%;height:110px;background:#0b0406;color:var(--ink);border:1px solid #5a2a2f;border-radius:10px;padding:.6rem;font:13px/1.4 ui-monospace,Consolas,monospace}
+  .ok{color:#7dffc0}
+</style>
+</head>
+<body>
+<h1>Sincronizar la letra con la canción</h1>
+<ol>
+  <li>Pulsa <b>Empezar</b>: suena la canción desde su 0:39.</li>
+  <li>Cada vez que <b>empiece a cantarse</b> la línea que se muestra abajo, pulsa <b>MARCAR</b> (o la barra espaciadora / Enter).</li>
+  <li>Si te equivocas, <b>Deshacer</b> (o Retroceso). Al terminar, <b>Probar</b> guarda los tiempos en este navegador y abre el video.</li>
+  <li>Cuando te guste, <b>Copiar</b> y pega el resultado en <code>lyrics.js</code> en lugar de <code>const LINE_STARTS = [];</code>.</li>
+</ol>
+
+<div class="row">
+  <button class="go" id="start">Empezar</button>
+  <label>Velocidad
+    <select id="rate"><option value="1">normal</option><option value="0.8" selected>lenta (0.8×)</option><option value="0.65">más lenta (0.65×)</option></select>
+  </label>
+  <label>Compensar reacción
+    <select id="comp"><option value="0">0 ms</option><option value="150">150 ms</option><option value="250" selected>250 ms</option><option value="350">350 ms</option></select>
+  </label>
+  <span id="t">0.00 s</span>
+</div>
+
+<div id="now">Pulsa «Empezar».</div>
+<button id="mark" disabled>MARCAR</button>
+
+<ul id="list"></ul>
+
+<div class="row">
+  <button id="undo">Deshacer</button>
+  <button id="reset">Reiniciar</button>
+  <button id="test" disabled>Probar</button>
+  <button id="copy" disabled>Copiar</button>
+  <span id="msg" class="ok"></span>
+</div>
+<textarea id="out" readonly placeholder="Aquí aparecerá: const LINE_STARTS = [ ... ];"></textarea>
+
+<audio id="a" src="assets/full.mp3" preload="auto"></audio>
+<script src="lyrics.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const OFF = AUDIO_OFFSET, lines = _parse(LETRA_EN), a = $('#a');
+let times = [], playing = false;
+
+function render() {
+  $('#list').innerHTML = lines.map((l, i) => `<li class="${i < times.length ? 'done' : i === times.length ? 'next' : ''}"><span class="n">${i + 1}</span><span class="tm">${i < times.length ? times[i].toFixed(2) + ' s' : ''}</span><span class="tx"></span></li>`).join('');
+  [...$('#list').children].forEach((li, i) => li.querySelector('.tx').textContent = lines[i].text);
+  const nx = $('#list .next'); if (nx) nx.scrollIntoView({ block: 'nearest' });
+  $('#now').innerHTML = !playing && !times.length ? 'Pulsa «Empezar».' : times.length >= lines.length ? '<b>¡Listo!</b> Pulsa «Probar» o «Copiar».'
+    : 'Marca cuando empiece a cantarse la línea ' + (times.length + 1) + ' de ' + lines.length + ':<br><b></b>';
+  if ($('#now b')) $('#now b').textContent = lines[times.length] ? lines[times.length].text : '';
+  const out = 'const LINE_STARTS = [' + times.map(t => t.toFixed(2)).join(', ') + '];';
+  $('#out').value = times.length ? out : '';
+  $('#copy').disabled = $('#test').disabled = times.length < lines.length;
+  $('#mark').disabled = !playing || times.length >= lines.length;
+}
+const now = () => Math.max(0, a.currentTime - OFF);
+function mark() {
+  if (!playing || times.length >= lines.length) return;
+  const comp = (+$('#comp').value / 1000) * a.playbackRate;                 // reacción humana (en tiempo de audio)
+  const t = Math.max(times.length ? times[times.length - 1] + .15 : 0, now() - comp);
+  times.push(+t.toFixed(2)); render();
+  if (times.length >= lines.length) { a.pause(); playing = false; render(); }
+}
+$('#start').onclick = () => { times = []; a.currentTime = OFF; a.playbackRate = +$('#rate').value; a.volume = 1; a.play(); playing = true; render(); };
+$('#mark').onclick = mark;
+$('#undo').onclick = () => { times.pop(); if (!playing && times.length < lines.length) { /* sigue en pausa: reanuda desde la última marca */ const t = times.length ? times[times.length - 1] : 0; a.currentTime = OFF + t; a.playbackRate = +$('#rate').value; a.play(); playing = true; } render(); };
+$('#reset').onclick = () => { times = []; a.pause(); playing = false; render(); };
+$('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').value); $('#msg').textContent = 'Copiado ✔'; } catch (e) { $('#out').select(); $('#msg').textContent = 'Selecciona y copia (Ctrl+C)'; } };
+$('#test').onclick = () => { localStorage.setItem('regina.lineStarts', JSON.stringify(times)); $('#msg').textContent = 'Guardado ✔ abriendo el video…'; setTimeout(() => location.href = 'index.html', 500); };
+addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); mark(); } else if (e.code === 'Backspace') { e.preventDefault(); $('#undo').click(); } });
+setInterval(() => { $('#t').textContent = now().toFixed(2) + ' s'; }, 50);
+render();
+</script>
+</body>
+</html>

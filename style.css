@@ -1,0 +1,88 @@
+:root{
+  --u:3px;                         /* tamaño de "píxel" de la interfaz (JS lo ajusta según la pantalla) */
+  --bg:#05030a; --ink:#fdeef4; --pink:#ff4f93; --rose:#e11937; --gold:#ffd27a;
+  --cream:#f6f0dc; --cream-hi:#fffdf6; --cream-face:#efe8d0; --cream-lo:#b8b093; --cream-dk:#6b6551; --pxink:#2a2418; --dark:#120e19;
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+  font-family:Georgia,"Times New Roman",serif;overscroll-behavior:none;touch-action:manipulation}
+
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:2rem;padding:2rem;opacity:0;pointer-events:none;transition:opacity .9s ease;background:var(--bg)}
+.screen.active{opacity:1;pointer-events:auto}
+.pxc{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.px{display:inline-block;line-height:0}
+
+/* ---------- ventana Windows 98 (pixel art, crema) ---------- */
+#bgstars{position:absolute;inset:0;width:100%;height:100%;z-index:0;image-rendering:pixelated}
+.win98{position:relative;z-index:1;width:min(90vw,calc(var(--u)*150));background:var(--dark);
+  border:var(--u) solid;border-color:var(--cream-hi) var(--cream-dk) var(--cream-dk) var(--cream-hi);
+  box-shadow:calc(var(--u)*2) calc(var(--u)*2) 0 rgba(0,0,0,.65),0 0 calc(var(--u)*14) rgba(246,240,220,.16);
+  animation:pop .32s steps(4) both}
+.win98.closing{animation:closewin .36s steps(5) forwards}
+@keyframes pop{from{transform:scale(.55);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes closewin{to{transform:scaleY(.04) scaleX(1.04);opacity:0}}
+.tb{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*3);margin:calc(var(--u)*.7);padding:calc(var(--u)*1.5) calc(var(--u)*2);
+  background:var(--cream-face)}
+.tbb{display:flex;gap:var(--u)}
+.tbb b{display:flex;align-items:center;justify-content:center;width:calc(var(--u)*8);height:calc(var(--u)*8);background:var(--cream-face);
+  border:var(--u) solid;border-color:var(--cream-hi) var(--cream-dk) var(--cream-dk) var(--cream-hi)}
+.wb{padding:calc(var(--u)*6) calc(var(--u)*6) calc(var(--u)*6);display:flex;flex-direction:column;gap:calc(var(--u)*6)}
+.msgrow{display:flex;align-items:center;gap:calc(var(--u)*4);justify-content:center;text-align:center}
+.msgrow .ico{flex:none}
+#nope .msgrow{flex-direction:column}
+.btns{display:flex;gap:calc(var(--u)*5);justify-content:center}
+.btns.one{justify-content:center}
+
+/* botón Win98: relieve, se hunde al presionar */
+.w98{position:relative;font:inherit;cursor:pointer;flex:1;min-width:calc(var(--u)*26);padding:calc(var(--u)*3.5) calc(var(--u)*5);border:0;border-radius:0;
+  background:var(--cream-face);color:var(--pxink);
+  box-shadow:inset var(--u) var(--u) 0 var(--cream-hi),inset calc(var(--u)*-1) calc(var(--u)*-1) 0 var(--cream-dk),
+             inset calc(var(--u)*2) calc(var(--u)*2) 0 #fbf8ec,inset calc(var(--u)*-2) calc(var(--u)*-2) 0 var(--cream-lo),0 0 0 var(--u) #0a0710;
+  display:flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.w98:hover{background:#f5efd9}
+.w98 .px{pointer-events:none;transition:none}
+.w98.down,.w98:active{background:#e4dcc1;
+  box-shadow:inset var(--u) var(--u) 0 var(--cream-dk),inset calc(var(--u)*-1) calc(var(--u)*-1) 0 var(--cream-hi),
+             inset calc(var(--u)*2) calc(var(--u)*2) 0 var(--cream-lo),0 0 0 var(--u) #0a0710}
+.w98.down .px,.w98:active .px{transform:translate(var(--u),var(--u))}
+.w98.down::after,.w98:active::after{content:"";position:absolute;inset:calc(var(--u)*3);border:var(--u) dotted var(--pxink);opacity:.55;pointer-events:none}
+.w98.primary{background:#fffaf0}
+.chip{position:fixed;z-index:20;top:calc(var(--safe-t) + 12px);right:12px;flex:none;min-width:0;padding:calc(var(--u)*2) calc(var(--u)*3)}
+
+/* ráfaga de píxeles */
+.pxburst{position:fixed;z-index:60;width:calc(var(--u)*1.5);height:calc(var(--u)*1.5);background:var(--cream);pointer-events:none;
+  animation:burst .5s steps(5) forwards;transform:translate(-50%,-50%)}
+@keyframes burst{to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy)));opacity:0}}
+
+/* No */
+#nope img{display:none;align-self:center;max-width:100%;max-height:38vh;border:var(--u) solid var(--cream)}
+#nope img.ok{display:block}
+
+/* ---------- Show ---------- */
+.btn{font:inherit;font-size:1.05rem;padding:.6rem 1.2rem;border-radius:999px;cursor:pointer;color:var(--ink);background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(6px)}
+#show{padding:0;gap:0;justify-content:flex-start}
+#show.instant{transition:none}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;opacity:0}
+#c.free{cursor:grab}#c.free:active{cursor:grabbing}
+
+/* Fase de letra (canvas con la tipografía cinética) */
+#lyc{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;display:block}
+/* el botón de idioma queda por encima durante la letra */
+/* Mensaje final y ayuda */
+#msg{position:absolute;z-index:5;left:50%;bottom:calc(var(--safe-b) + 9%);transform:translateX(-50%);width:min(90%,640px);text-align:center;
+  font-style:italic;font-size:clamp(1.05rem,4.6vw,1.6rem);line-height:1.4;color:#ffcddc;text-shadow:0 0 16px rgba(255,90,160,.8);
+  opacity:0;transition:opacity 3s ease;pointer-events:none}
+#msg.on{opacity:1}
+#hint{position:absolute;z-index:5;left:50%;bottom:calc(var(--safe-b) + 18px);transform:translateX(-50%);font-size:.8rem;letter-spacing:.04em;
+  padding:.45rem .9rem;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(6px);
+  opacity:0;transition:opacity 1s;pointer-events:none;width:max-content;max-width:88%;text-align:center;line-height:1.35}
+#hint.on{opacity:.9}
+
+#endbar{position:absolute;z-index:6;left:0;right:0;top:calc(var(--safe-t) + 14px);display:flex;justify-content:center;opacity:0;pointer-events:none;transition:opacity 1s}
+#endbar.on{opacity:1;pointer-events:auto}
+#notice{position:absolute;z-index:7;left:50%;top:60px;transform:translateX(-50%);max-width:88%;text-align:center;font-size:.8rem;opacity:0;transition:opacity .6s;
+  background:rgba(0,0,0,.55);padding:.4rem .8rem;border-radius:10px}
+#notice.on{opacity:.9}

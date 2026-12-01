@@ -1,0 +1,6 @@
+# archivos de trabajo del editor
+.claude/
+# fragmento de audio que ya no se usa (el video usa assets/full.mp3)
+assets/song.mp3
+*.log
+Thumbs.db

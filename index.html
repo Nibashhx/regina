@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#05030a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Regina</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gloock&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<button id="lang" class="w98 chip" aria-label="Idioma / Language"><span class="px" id="langTx"></span></button>
+
+<!-- Pantalla 1: ventana estilo Windows 98 -->
+<section id="ask" class="screen active">
+  <canvas id="bgstars"></canvas>
+  <div class="win98" id="win">
+    <div class="tb"><span class="px" id="askTitle"></span><span class="tbb"><b class="px" id="tb1"></b><b class="px" id="tb2"></b><b class="px" id="tb3"></b></span></div>
+    <div class="wb">
+      <div class="msgrow"><span class="px ico" id="askIco"></span><span class="px" id="askText"></span></div>
+      <div class="btns">
+        <button id="yes" class="w98"><span class="px" id="yesTx"></span></button>
+        <button id="no" class="w98"><span class="px" id="noTx"></span></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Pantalla "No" -->
+<section id="nope" class="screen">
+  <div class="win98" id="win2">
+    <div class="tb"><span class="px" id="nopeTitle"></span><span class="tbb"><b class="px" id="tb4"></b><b class="px" id="tb5"></b><b class="px" id="tb6"></b></span></div>
+    <div class="wb">
+      <img id="nopeImg" src="assets/no.gif" alt="">
+      <div class="msgrow"><span class="px" id="nopeText"></span></div>
+      <div class="btns one"><button id="back" class="w98"><span class="px" id="backTx"></span></button></div>
+    </div>
+  </div>
+</section>
+
+<!-- Pantalla principal: letra → paseo 3D (aurora, luna, rosa, final) -->
+<section id="show" class="screen">
+  <canvas id="c"></canvas>
+  <canvas id="lyc"></canvas>
+  
+  <div id="hint"></div>
+  <div id="msg"></div>
+  <div id="endbar"><button id="replay" class="btn"></button></div>
+  <div id="notice"></div>
+</section>
+
+<audio id="full" src="assets/full.mp3" preload="metadata" playsinline></audio>
+
+<script src="lyrics.js"></script>
+<script src="ui98.js"></script>
+<script src="lyricfx.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
