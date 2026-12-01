@@ -86,3 +86,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 #notice{position:absolute;z-index:7;left:50%;top:60px;transform:translateX(-50%);max-width:88%;text-align:center;font-size:.8rem;opacity:0;transition:opacity .6s;
   background:rgba(0,0,0,.55);padding:.4rem .8rem;border-radius:10px}
 #notice.on{opacity:.9}
+
+/* ---------- pausa ---------- */
+#pauseBtn{position:absolute;z-index:8;top:calc(var(--safe-t) + 12px);left:12px;flex:none;min-width:0;width:auto;padding:calc(var(--u)*2.5) calc(var(--u)*3)}
+#pauseOv{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(5,3,10,.78);
+  opacity:0;pointer-events:none;transition:opacity .25s}
+#pauseOv.on{opacity:1;pointer-events:auto}
+#pauseOv .pbox{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*6)}
+#pauseOv .w98{flex:none;min-width:calc(var(--u)*60)}

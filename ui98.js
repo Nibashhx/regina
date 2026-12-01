@@ -60,7 +60,9 @@ function text(el, str, scale = 3, color = CREAM, maxW = 0, align = 'left') {
 const ICONS = {
   min: [".......", ".......", ".......", ".......", ".......", ".#####.", ".#####."],
   max: [".......", ".#####.", ".#####.", ".#...#.", ".#...#.", ".#...#.", ".#####."],
-  close: [".......", ".##.##.", "..###..", "...#...", "..###..", ".##.##.", "......."]
+  close: [".......", ".##.##.", "..###..", "...#...", "..###..", ".##.##.", "......."],
+  pause: [".......", ".##.##.", ".##.##.", ".##.##.", ".##.##.", ".##.##.", "......."],
+  play: ["#......", "###....", "#####..", "#######", "#####..", "###....", "#......"]
 };
 function icon(el, name, scale = 2, color = INK) {
   const rows = ICONS[name], c = document.createElement("canvas"); c.width = 7 * scale; c.height = 7 * scale; c.className = "pxc"; const x = c.getContext("2d"); x.fillStyle = color;

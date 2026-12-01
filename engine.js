@@ -56,7 +56,7 @@ const sph = (phi, th, R) => [R * Math.cos(th) * Math.sin(phi), CEN_Y + R * Math.
 const AF = [0, 1050, -2800], AUR_HW = 700;                     // aurora: escenario en -z (ancho ±700: cabe entera en cuadro)
 const AUR_R = 4300, AUR_TH0 = 0, AUR_TH1 = .28;              // aurora al fondo: ANILLO de 360° alrededor de la rosa (la rosa es el centro)
 const MF = [2600, 1000, 0], MRF = 440;                         // luna: escenario en +x
-const MOON_PHI = 2.3, MOON_TH = .55, MRB = 600;                // luna al fondo: sobre la banda de la aurora (no se cruzan)
+const MOON_PHI = 2.3, MOON_TH = .55, MRB = 900;                // luna al fondo: sobre la banda de la aurora (no se cruzan)
 const MB = sph(MOON_PHI, MOON_TH, RS);
 let L_FG = [-.95, .30, -.09]; const L_BG = [-.82, -.16, -.54]; // luz de la luna (fase creciente) vista desde cada posición
 
@@ -87,25 +87,32 @@ let sparkles = [], sparkAcc = 0, srand = mulberry(99);
 const cam = { x: 0, y: 0, z: 0, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, fx: 0, fy: 0, fz: -1 };
 
 /* ---------- atlas de sprites ---------- */
-const PAGE = 1024, MAXP = 8, CLS = [.5, 1, 2], NKEYS = NTOK * NSZ * NPAL * NLV * NA * 3;
+const PAGE = 1024, MAXP = 8, CLS = [.5, .8, 1.25, 2], NC = 4, NKEYS = NTOK * NSZ * NPAL * NLV * NC;   // 4 escalas de sprite: se dibuja siempre a ±25 % de su tamaño (nítido)
 const lookup = new Int32Array(NKEYS).fill(-1);
-let pages = [], apx = 1, apy = 1, arow = 0, atlasFull = false;
+let pages = [], apx = 1, apy = 1, arow = 0, atlasFull = false, warmList = null, warmIdx = 0;
 const sp = { page: [], x: [], y: [], w: [], h: [] };
 const mctx = document.createElement('canvas').getContext('2d');
 function newPage() { const c = document.createElement('canvas'); c.width = c.height = PAGE; pages.push({ c, x: c.getContext('2d') }); apx = 1; apy = 1; arow = 0; }
-function resetAtlas() { pages = []; sp.page.length = sp.x.length = sp.y.length = sp.w.length = sp.h.length = 0; lookup.fill(-1); atlasFull = false; newPage(); }
+function resetAtlas() { pages = []; sp.page.length = sp.x.length = sp.y.length = sp.w.length = sp.h.length = 0; lookup.fill(-1); atlasFull = false; warmIdx = 0; newPage(); }
+// Los sprites se guardan SIN rotar; el ángulo se aplica al dibujar (rotación continua: más suave y 13 veces menos sprites que crear)
 function makeGlyph(key) {
-  let r = key; const cls = r % 3; r = (r - cls) / 3; const ab = r % NA; r = (r - ab) / NA; const lv = r % NLV; r = (r - lv) / NLV;
+  let r = key; const cls = r % NC; r = (r - cls) / NC; const lv = r % NLV; r = (r - lv) / NLV;
   const pal = r % NPAL; r = (r - pal) / NPAL; const sz = r % NSZ, tok = (r - sz) / NSZ;
-  const text = TOKENS[tok], px = Math.max(4, SIZES[sz] * REF * CLS[cls]), th = -(ab - ANG_ZERO) * ANG_STEP * PI / 180;
-  mctx.font = `${px}px ${FONT}`; const tw = Math.ceil(mctx.measureText(text).width) + 2, thh = Math.ceil(px * 1.25);
-  const bw = Math.ceil(Math.abs(tw * Math.cos(th)) + Math.abs(thh * Math.sin(th))) + 2, bh = Math.ceil(Math.abs(tw * Math.sin(th)) + Math.abs(thh * Math.cos(th))) + 2;
+  const text = TOKENS[tok], px = Math.max(4, SIZES[sz] * REF * CLS[cls]);
+  mctx.font = `${px}px ${FONT}`; const bw = Math.ceil(mctx.measureText(text).width) + 4, bh = Math.ceil(px * 1.3) + 2;
   if (apx + bw + 1 > PAGE) { apx = 1; apy += arow + 1; arow = 0; }
   if (apy + bh + 1 > PAGE) { if (pages.length >= MAXP) { atlasFull = true; return -1; } newPage(); }
   const pg = pages[pages.length - 1], x0 = apx, y0 = apy; apx += bw + 1; arow = Math.max(arow, bh);
-  const g = pg.x; g.save(); g.beginPath(); g.rect(x0, y0, bw, bh); g.clip(); g.translate(x0 + bw / 2, y0 + bh / 2); g.rotate(th);
-  g.font = `${px}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = RGBS[pal * NLV + lv]; g.fillText(text, 0, 0); g.restore();
+  const g = pg.x; g.font = `${px}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = RGBS[pal * NLV + lv]; g.fillText(text, x0 + bw / 2, y0 + bh / 2);
   const idx = sp.page.length; sp.page.push(pages.length - 1); sp.x.push(x0); sp.y.push(y0); sp.w.push(bw); sp.h.push(bh); lookup[key] = idx; return idx;
+}
+// Precalentamiento: crea los sprites habituales (escalas 0.8 y 1.25, todos los niveles) en ratos libres, p. ej. mientras suena la letra
+function warm(n) {
+  if (!W) return true;
+  if (!warmList) { const seen = new Set(); warmList = [];
+    for (let i = 0; i < W.N; i++) { const c = (W.tok[i] * NSZ + W.size[i]) * NPAL + W.pal[i]; if (seen.has(c)) continue; seen.add(c); for (let cl = 1; cl <= 2; cl++) for (let lv = 0; lv < NLV; lv++) warmList.push((c * NLV + lv) * NC + cl); } }
+  for (let k = 0; k < n && warmIdx < warmList.length && !atlasFull; k++, warmIdx++) { const key = warmList[warmIdx]; if (lookup[key] < 0) makeGlyph(key); }
+  return warmIdx >= warmList.length || atlasFull;
 }
 
 /* ---------- construcción de partículas ---------- */
@@ -165,7 +172,7 @@ function build(density) {
   const nR = rows.length;
   // --- LUNA: esfera (espiral áurea), glifos de la misma familia ---
   // mares y cráteres precalculados (textura fija sobre la esfera); 28 % de los puntos forman una capa interior (relleno)
-  const nM = Math.floor(5200 * density);
+  const nM = Math.floor(6800 * density);
   const rv = () => { const a = uni(0, 6.2832), y = uni(-1, 1), r = Math.sqrt(1 - y * y); return [r * Math.cos(a), y, r * Math.sin(a)]; };
   const craters = Array.from({ length: 80 }, () => [...rv(), uni(.035, .2)]), maria = Array.from({ length: 6 }, () => [...rv(), uni(.35, .65)]);
   for (let i = 0; i < nM; i++) {
@@ -175,7 +182,7 @@ function build(density) {
     for (const c of craters) { const d = Math.acos(clip(px * c[0] + py * c[1] + pz * c[2], -1, 1)); if (d < c[3] * 1.15) { if (d < c[3] * .8) tex *= .8; else { tex += .65; rim = true; } } }
     const size = rim ? choice([2, 3, 3]) : choice([1, 2, 2, 3]), inner = rand() < .28;
     const tok = rim ? choice([SYM_IDS[0], SYM_IDS[1]]) : tex < .55 ? SYM_IDS[2] : (size >= 3 && rand() < .25 ? choice(SHORT_IDS) : choice(SYM_IDS.slice(0, 3)));
-    const row = [MOON, 0, lon, lat, tok, size, PAL_MOON, rand() < .06 ? .95 : .15 + rand() * .4, .5 + 9 * ((lat + PI / 2) / PI * .8 + .2 * rand())];
+    const row = [MOON, 0, lon, lat, tok, size, PAL_MOON, .85 + rand() * .45, .5 + 9 * ((lat + PI / 2) / PI * .8 + .2 * rand())];
     row[9] = clip(tex, .25, 1.7); row[10] = inner ? .9 : 1; rows.push(row); }
   const nM_end = rows.length;
   // --- AURORA: cortinas verticales de glifos ---
@@ -216,7 +223,7 @@ function build(density) {
   w.stars = []; for (let i = 0; i < 600; i++) { const a = uni(0, 2 * PI), y = uni(-.25, 1), r = Math.sqrt(1 - y * y);
     w.stars.push({ x: r * Math.cos(a), y, z: r * Math.sin(a), tw: uni(.5, 2.5), ph: uni(0, 6.28), s: choice([1, 1, 1, 2]), c: choice([[200, 215, 255], [255, 235, 245], [255, 240, 205]]) }); }
   // buffers de render
-  w.bIdx = new Int32Array(N); w.bX = new Float32Array(N); w.bY = new Float32Array(N); w.bS = new Float32Array(N); w.bKey = new Int32Array(N);
+  w.bIdx = new Int32Array(N); w.bX = new Float32Array(N); w.bY = new Float32Array(N); w.bS = new Float32Array(N); w.bKey = new Int32Array(N); w.bA = new Float32Array(N);
   w.bBk = new Int32Array(N); w.bCz = new Float32Array(N); w.order = new Int32Array(N); w.cnt = new Int32Array(4098);
   W = w; maxDraw = innerWidth < 600 ? 9000 : 16000; quality = 1; return w;
 }
@@ -305,21 +312,21 @@ function computeMoon(w, T, t) {
     if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; } if (w.seen[i] && ((i + frameNo) & 1)) continue; w.seen[i] = 1;
     const lat = w.V[i], lon = w.U[i] + spin, cl = Math.cos(lat), nx = cl * Math.cos(lon), ny = Math.sin(lat), nz = cl * Math.sin(lon);
     // escenario → fondo del cielo (a partir de que empieza la rosa), con barrido de abajo hacia arriba
-    const b = sm(clip((t - cfg.tRose - 2.5 * (.5 + .5 * Math.sin(lat))) / 7, 0, 1)), R = (MRF + (MRB - MRF) * b) * w.sh[i];
+    const b = sm(clip((t - cfg.tRose - 1.9 * (.5 + .5 * Math.sin(lat))) / 5.4, 0, 1)), R = (MRF + (MRB - MRF) * b) * w.sh[i];
     w.X[i] = MF[0] + (MB[0] - MF[0]) * b + R * nx; w.Y[i] = MF[1] + (MB[1] - MF[1]) * b + R * ny; w.Z[i] = MF[2] + (MB[2] - MF[2]) * b + R * nz;
     w.TX[i] = -nz; w.TY[i] = 0; w.TZ[i] = nx; w.tinit[i] = 1; w.gs[i] = 1.2 + 1.2 * (MRB / MRF - 1) * b;
     const lx = L_FG[0] + (L_BG[0] - L_FG[0]) * b, ly = L_FG[1] + (L_BG[1] - L_FG[1]) * b, lz = L_FG[2] + (L_BG[2] - L_FG[2]) * b;
     const lit = Math.pow(Math.max(0, nx * lx + ny * ly + nz * lz), .85) * w.mt[i];     // sombra (fase) × textura de mares/cráteres
     const bump = Math.exp(-Math.pow(((lon / (2 * PI)) % 1 - wpb) / .09, 2)) * gate * (.4 + lit);
     finish(w, i, T, bloom, bump, 1);
-    w.LV[i] += 3.3 * lit * clip((T - w.appear[i]) / 1.5, 0, 1);
+    w.LV[i] += 4.4 * lit * clip((T - w.appear[i]) / 1.5, 0, 1);
   }
 }
 
 function computeAur(w, T, t) {
   const bloom = sm((T - 10) / 6), gate = sm((T - 6) / 4), TWO = 2 * PI, caz = Math.atan2(cam.fx, cam.fz);   // caz: hacia dónde mira la cámara
   for (let i = w.nA0; i < w.N; i++) {
-    const u = w.U[i], b = sm(clip((t - cfg.tMoon - 3.5 * u) / 6.5, 0, 1)), settled = b >= 1;
+    const u = w.U[i], b = sm(clip((t - cfg.tMoon - 2.7 * u) / 5, 0, 1)), settled = b >= 1;
     if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; }
     if (settled) {   // ya está en el anillo de fondo (360°): solo se calcula lo que queda frente a la cámara
       const d = Math.abs((((u * TWO - caz) + PI) % TWO + TWO) % TWO - PI); if (d > 1.9) { w.LV[i] = 0; w.seen[i] = 0; continue; }
@@ -343,7 +350,7 @@ function computeAur(w, T, t) {
 /* ---------- cámara ---------- */
 function setView(canvas, Wcss, Hcss, d) {
   cvs = canvas; dpr = d; CW = Math.ceil(Wcss * dpr); CH = Math.ceil(Hcss * dpr); cvs.width = CW; cvs.height = CH;
-  ctx = cvs.getContext('2d', { alpha: false }); hw = CW / 2; hh = CH / 2; F = hh / TANH;
+  ctx = cvs.getContext("2d", { alpha: false }); ctx.imageSmoothingQuality = "high"; hw = CW / 2; hh = CH / 2; F = hh / TANH;
   const asp = CW / CH, dv = 900 / (2 * TANH), dw = 720 / (2 * TANH * asp); baseD = Math.max(dv, dw); REF = F / baseD;
   if (!gsmall) { gsmall = document.createElement('canvas'); gtiny = document.createElement('canvas'); }
   gsmall.width = Math.max(2, Math.ceil(CW / 5)); gsmall.height = Math.max(2, Math.ceil(CH / 5));
@@ -361,16 +368,16 @@ function buildTour() {
   // [t, tx, ty, tz, yaw, pitch, distancia en múltiplos de baseD]
   tour = [
     // 1) AURORA: se genera lejos (entera en cuadro) y la cámara la recorre con empujes y giros
-    [sA - 8, -250, AY, AZ, .30, -.12, 2.3], [sA, -250, AY, AZ, .30, -.12, 2.3], [sA + .25 * dA, -60, AY - 80, AZ, .08, -.02, 1.9],
-    [sA + .52 * dA, 200, AY + 60, AZ, -.18, -.10, 2.45], [sA + .82 * dA, 260, AY, AZ, -.36, -.06, 2.1],
+    [sA - 8, -330, AY, AZ, .40, -.12, 2.3], [sA, -330, AY, AZ, .40, -.12, 2.3], [sA + .25 * dA, -80, AY - 90, AZ, .10, -.02, 1.85],
+    [sA + .52 * dA, 260, AY + 70, AZ, -.24, -.10, 2.5], [sA + .82 * dA, 340, AY, AZ, -.46, -.06, 2.05],
     // 2) LUNA: la aurora se va al fondo; la cámara gira alrededor de la luna con acercamientos y alejamientos (fases)
-    [sM, MF[0], MF[1], MF[2], YM - 1.1, .06, 2.2], [sM + .3 * dM, MF[0], MF[1], MF[2], YM - .4, -.02, 1.55], [sM + .6 * dM, MF[0], MF[1], MF[2], YM + .3, .10, 1.95],
-    [sM + .85 * dM, MF[0], MF[1], MF[2], YM + 1.1, .05, 1.6],
+    [sM, MF[0], MF[1], MF[2], YM - 1.4, .06, 2.2], [sM + .3 * dM, MF[0], MF[1], MF[2], YM - .5, -.02, 1.5], [sM + .6 * dM, MF[0], MF[1], MF[2], YM + .4, .10, 1.95],
+    [sM + .85 * dM, MF[0], MF[1], MF[2], YM + 1.4, .05, 1.55],
     // 3) ROSA: en el centro; empieza LEJOS (se ve nacer entera) y se acerca dando una vuelta completa a su alrededor
     [sR, 0, 330, 0, 0, .04, 1.95], [sR + .2 * dR, 0, 300, 0, .5 * ky, -.06, 1.6], [sR + .42 * dR, 0, 430, 0, 1.4 * ky, .25, .85],
     [sR + .62 * dR, 0, 400, 0, 3.2 * ky, .35, .95], [sR + .80 * dR, 0, 330, 0, 5.0 * ky, .12, 1.25],
     // 4) FINAL: la cámara se aleja y da una vuelta de 360° mostrando rosa, luna y aurora flotando en el espacio
-    [sF, 0, 700, 0, y0, -.20, fd], [sF + .42 * dF, 0, 700, 0, ymm, -.34, fd], [sF + .72 * dF, 0, 700, 0, ymm + 2.1, -.22, fd], [sE, 0, 700, 0, ymm + 4.2, -.20, fd], [sE + 60, 0, 700, 0, ymm + 4.2, -.20, fd]
+    [sF, 0, 700, 0, y0, -.20, fd], [sF + .42 * dF, 0, 700, 0, ymm, -.34, fd], [sF + .72 * dF, 0, 700, 0, ymm + 2.7, -.22, fd], [sE, 0, 700, 0, ymm + 5.5, -.20, fd], [sE + 60, 0, 700, 0, ymm + 5.5, -.20, fd]
   ].sort((a, b) => a[0] - b[0]);
 }
 let tour = [];
@@ -388,7 +395,7 @@ const user = { yaw: 0, pitch: 0, zoom: 1, px: 0, py: 0, last: -99, vy: 0, vp: 0,
 function camAt(t) {
   evalTour(t);
   // respiración de cámara: oscilaciones suaves que hacen el recorrido más vivo
-  const sw = 1 + .04 * Math.sin(t * .42), yaw = ch6[3] + user.yaw + .07 * Math.sin(t * .31) + .035 * Math.sin(t * .83 + 1), pitch = clip(ch6[4] + user.pitch + .035 * Math.sin(t * .47 + 2), -1.35, 1.35), dist = clip(ch6[5] * baseD * user.zoom * sw, 160, 3600);
+  const sw = 1 + .04 * Math.sin(t * .55), yaw = ch6[3] + user.yaw + .07 * Math.sin(t * .4) + .035 * Math.sin(t * 1.08 + 1), pitch = clip(ch6[4] + user.pitch + .035 * Math.sin(t * .61 + 2), -1.35, 1.35), dist = clip(ch6[5] * baseD * user.zoom * sw, 160, 3600);
   const cp = Math.cos(pitch), sp = Math.sin(pitch), sy = Math.sin(yaw), cy = Math.cos(yaw);
   const dx = sy * cp, dy = sp, dz = cy * cp, rx = cy, ry = 0, rz = -sy;
   const fx = -dx, fy = -dy, fz = -dz, ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
@@ -419,7 +426,8 @@ const po = { x: 0, y: 0, inv: 0, cz: 0 };
 function render(t, dt) {
   frameNo++; const w = W; if (!w) return; eff = Math.round(quality * capFrac * 20) / 20;   // cuantizado: las partículas no entran y salen cada cuadro (sin parpadeo)
   if (atlasFull) resetAtlas();
-  const Tr = (t - cfg.tRose) * cfg.roseSpeed, Tm = t - cfg.tMoon, Ta = t - cfg.tAur;
+  const SP = 1.3;      // todo el paseo 3D (formación, ondas, apertura de la rosa) va un 30 % más rápido
+  const Tr = (t - cfg.tRose) * cfg.roseSpeed * SP, Tm = (t - cfg.tMoon) * SP, Ta = (t - cfg.tAur) * SP;
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, CW, CH);
   camAt(t);
   if (Ta >= 0) computeAur(w, Ta, t); if (Tm >= 0) computeMoon(w, Tm, t); if (Tr >= 0) computeRose(w, Tr);
@@ -442,7 +450,7 @@ function render(t, dt) {
 
   // proyección + culling + calidad
   const qf = eff, ref = REF, fx = cam.fx, fy = cam.fy, fz = cam.fz, rx = cam.rx, ry = cam.ry, rz = cam.rz, ux = cam.ux, uy = cam.uy, uz = cam.uz, cx0 = cam.x, cy0 = cam.y, cz0 = cam.z;
-  const { PX, PY, PZ, LV, TX, TY, TZ, rk, gs, kind, tok, size, pal, rot, bIdx, bX, bY, bS, bKey, bBk, bCz, order, cnt } = w;
+  const { PX, PY, PZ, LV, TX, TY, TZ, rk, gs, kind, tok, size, pal, rot, bIdx, bX, bY, bS, bKey, bA, bBk, bCz, order, cnt } = w;
   let n = 0, minZ = 1e9, maxZ = 0;
   const ranges = [Tr >= 0 ? [0, w.nR] : null, Tm >= 0 ? [w.nM0, w.nM1] : null, Ta >= 0 ? [w.nA0, w.N] : null];
   for (const rg of ranges) { if (!rg) continue;
@@ -452,14 +460,14 @@ function render(t, dt) {
       const inv = F / cz, sx = hw + (dx * rx + dy * ry + dz * rz) * inv, sy = hh - (dx * ux + dy * uy + dz * uz) * inv;
       const g = gs[i], pxs = SIZES[size[i]] * g * inv; if (sx < -pxs * 2 || sx > CW + pxs * 2 || sy < -pxs * 2 || sy > CH + pxs * 2) continue;
       if (cz > 3200) { lv *= Math.max(.62, 1 - (cz - 3200) / 12000); if (lv < .9) continue; }
-      const li = lv >= NLV ? NLV - 1 : lv | 0, s = inv / ref * g; let key;
+      const li = lv >= NLV ? NLV - 1 : lv | 0, s = inv / ref * g; let key, ang = 9;
       if (pxs < 3.2) key = -1 - (pal[i] * NLV + li);               // punto (sin glifo)
-      else { let ab = ANG_ZERO;
+      else {
         if (!SINGLE[tok[i]]) { const tcx = TX[i] * rx + TY[i] * ry + TZ[i] * rz, tcy = TX[i] * ux + TY[i] * uy + TZ[i] * uz;
-          ab = Math.round((((Math.atan2(tcy, tcx) * DEG + rot[i] + 90) % 180 + 180) % 180 - 90) / ANG_STEP) + ANG_ZERO; if (ab < 0) ab = 0; else if (ab > NA - 1) ab = NA - 1; }
-        const cls = s < .75 ? 0 : s < 1.4 ? 1 : 2;
-        key = (((((tok[i] * NSZ + size[i]) * NPAL + pal[i]) * NLV + li) * NA + ab) * 3) + cls; }
-      bIdx[n] = i; bX[n] = sx; bY[n] = sy; bS[n] = key < 0 ? pxs * .6 : s; bKey[n] = key; bCz[n] = cz; n++;
+          ang = Math.atan2(tcy, tcx) + rot[i] * .017453; ang = ((ang + 1.5708) % PI + PI) % PI - 1.5708; }   // rotación CONTINUA (antes saltaba de 15° en 15°)
+        const cls = s < .65 ? 0 : s < 1.0 ? 1 : s < 1.6 ? 2 : 3;
+        key = (((tok[i] * NSZ + size[i]) * NPAL + pal[i]) * NLV + li) * NC + cls; }
+      bIdx[n] = i; bX[n] = sx; bY[n] = sy; bS[n] = key < 0 ? pxs * .6 : s; bKey[n] = key; bA[n] = ang; bCz[n] = cz; n++;
       if (cz < minZ) minZ = cz; if (cz > maxZ) maxZ = cz;
     } }
   // orden por cubetas (lejos → cerca)
@@ -467,13 +475,15 @@ function render(t, dt) {
   for (let j = 0; j < n; j++) { const b = Math.min(NB - 1, (bCz[j] * .3) | 0); bBk[j] = b; cnt[b + 1]++; }
   for (let b = 1; b <= NB; b++) cnt[b] += cnt[b - 1];
   for (let j = 0; j < n; j++) order[cnt[bBk[j]]++] = j;
-  let budget = 320;
+  let budget = 48, rotated = false;      // pocos sprites nuevos por cuadro (el resto ya está precalentado): sin tirones
   for (let o = n - 1; o >= 0; o--) { const j = order[o], key = bKey[j], sx = bX[j], sy = bY[j];
-    if (key < 0) { ctx.fillStyle = RGBS[-key - 1]; const r = Math.max(1, bS[j]); ctx.fillRect(sx - r / 2, sy - r / 2, r, r); continue; }
-    let si = lookup[key]; if (si < 0) { if (budget > 0) { budget--; si = makeGlyph(key); } }
-    if (si < 0) { ctx.fillStyle = RGBS[((key - key % 3) / 3 / NA | 0) % (NPAL * NLV)]; const r = Math.max(1, bS[j] * 3); ctx.fillRect(sx - r / 2, sy - r / 2, r, r); continue; }   // si el sprite aún no existe se dibuja un punto: así nada desaparece (sin parpadeo)
-    const cls = key % 3, ratio = bS[j] / CLS[cls], bw = sp.w[si], bh = sp.h[si], dw = bw * ratio, dh = bh * ratio;
-    ctx.drawImage(pages[sp.page[si]].c, sp.x[si], sp.y[si], bw, bh, sx - dw / 2, sy - dh / 2, dw, dh); }
+    if (key < 0) { if (rotated) { ctx.setTransform(1, 0, 0, 1, 0, 0); rotated = false; } ctx.fillStyle = RGBS[-key - 1]; const r = Math.max(1, bS[j]); ctx.fillRect(sx - r / 2, sy - r / 2, r, r); continue; }
+    let si = lookup[key]; if (si < 0 && budget > 0) { budget--; si = makeGlyph(key); }
+    if (si < 0) { if (rotated) { ctx.setTransform(1, 0, 0, 1, 0, 0); rotated = false; } ctx.fillStyle = RGBS[((key - key % NC) / NC) % (NPAL * NLV)]; const r = Math.max(1, bS[j] * 3); ctx.fillRect(sx - r / 2, sy - r / 2, r, r); continue; }   // si el sprite aún no existe se dibuja un punto: así nada desaparece
+    const cls = key % NC, ratio = bS[j] / CLS[cls], bw = sp.w[si], bh = sp.h[si], dw = bw * ratio, dh = bh * ratio, a = bA[j], pgc = pages[sp.page[si]].c;
+    if (a === 9) { if (rotated) { ctx.setTransform(1, 0, 0, 1, 0, 0); rotated = false; } ctx.drawImage(pgc, sp.x[si], sp.y[si], bw, bh, sx - dw / 2, sy - dh / 2, dw, dh); }
+    else { const ca = Math.cos(a), sa = Math.sin(a); ctx.setTransform(ca, -sa, sa, ca, sx, sy); rotated = true; ctx.drawImage(pgc, sp.x[si], sp.y[si], bw, bh, -dw / 2, -dh / 2, dw, dh); } }
+  if (rotated) ctx.setTransform(1, 0, 0, 1, 0, 0);
 
   // destellos
   sparkAcc += dt * (2 + 6 * ov) * (qf > .6 ? 1 : .5);
@@ -507,5 +517,5 @@ function adapt(ms) {
 
 function configure(c) { Object.assign(cfg, c); if (CW) buildTour(); }
 function reset() { sparkles = []; sparkAcc = 0; srand = mulberry(99); if (W) { W.tinit.fill(0); W.seen.fill(0); } user.yaw = user.pitch = user.px = user.py = 0; user.zoom = 1; }
-window.Engine = { build, setView, configure, render, adapt, reset, setQuality, user, get cam() { return cam; }, get tour() { return tour; }, get ready() { return !!W; }, get quality() { return quality; }, get count() { return W ? W.N : 0 }, get baseD() { return baseD; } };
+window.Engine = { build, setView, configure, render, adapt, reset, setQuality, warm, user, get cam() { return cam; }, get tour() { return tour; }, get ready() { return !!W; }, get quality() { return quality; }, get count() { return W ? W.N : 0 }, get baseD() { return baseD; } };
 })();

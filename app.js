@@ -9,9 +9,9 @@ const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
 /* ---------- textos ---------- */
 const I18N = {
-  es: { ask: '¿Eres Regina?', yes: 'Sí', no: 'No', back: 'Volver', nope: 'Entonces bye', replay: 'Ver otra vez ↻',
+  es: { ask: '¿Eres Regina?', yes: 'Sí', no: 'No', back: 'Volver', nope: 'Entonces bye', replay: 'Ver otra vez ↻', resume: 'Reanudar', paused: 'En pausa',
         noaudio: 'No se pudo reproducir assets/full.mp3 — se muestra sin música', hint: 'Ahora explora: arrastra para girar · pellizca para acercar · dos dedos para mover' },
-  en: { ask: 'Are you Regina?', yes: 'Yes', no: 'No', back: 'Back', nope: 'Then bye', replay: 'Watch again ↻',
+  en: { ask: 'Are you Regina?', yes: 'Yes', no: 'No', back: 'Back', nope: 'Then bye', replay: 'Watch again ↻', resume: 'Resume', paused: 'Paused',
         noaudio: 'Could not play assets/full.mp3 — playing without music', hint: 'Now explore: drag to rotate · pinch to zoom · two fingers to move' }
 };
 let lang = 'es';
@@ -31,6 +31,7 @@ function renderUI() {
   T($('#yesTx'), L.yes, US + 1, K); T($('#noTx'), L.no, US + 1, K);
   T($('#nopeText'), L.nope, US, C, Math.min(innerWidth * .9, 150 * US) - 14 * US, 'center'); T($('#backTx'), L.back, US + 1, K);
   $('#replay').textContent = L.replay; $('#hint').textContent = L.hint; document.documentElement.lang = lang;
+  PXI.icon($('#pauseIco'), 'pause', Math.max(2, US - 1), K); T($('#resumeTx'), L.resume, US + 1, K); T($('#pausedTx'), L.paused, US + 1, C);
 }
 
 const screens = { ask: $('#ask'), nope: $('#nope'), show: $('#show') };
@@ -69,7 +70,7 @@ let rz = 0; addEventListener('resize', () => { setUnit(); renderUI(); clearTimeo
 
 /* control manual SOLO al final del video */
 const U = Engine.user, pts = new Map(); let pinch0 = 0, t = 0;
-const free = () => t >= T_FIN;
+const free = () => t >= T_FIN && !paused;
 const pdist = () => { const a = [...pts.values()]; return a.length < 2 ? 0 : Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
 canvas.addEventListener('pointerdown', e => { if (!free()) return; canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); U.last = t; pinch0 = pdist(); U.drag = true; U.vy = 0; U.vp = 0; });
 canvas.addEventListener('pointermove', e => {
@@ -109,7 +110,7 @@ function start(from = 0) {
   if (!Engine.ready) Engine.build(SHOW.density || (innerWidth < 600 ? 1.3 : 1.8));
   Engine.configure({ tAur: T_AUR, tMoon: T_MOON, tRose: T_ROSE, tFin: T_FIN, tEnd: SHOW.end, roseSpeed: SHOW.roseSpeed || 1 });
   layout(); Engine.reset(); pts.clear(); if (qs.has('q')) Engine.setQuality(parseFloat(qs.get('q')));
-  t = from; hinted = false; lycOn = true; ended = false; lyc.style.display = '';
+  t = from; hinted = false; lycOn = true; ended = false; paused = false; $('#pauseOv').classList.remove('on'); lyc.style.display = '';
   $('#endbar').classList.remove('on'); $('#msg').classList.remove('on'); $('#hint').classList.remove('on'); canvas.classList.remove('free');
   $('#lang').style.display = from < LY.revealEnd ? '' : 'none';
   canvas.style.opacity = from >= LY.wipe ? 1 : 0;
@@ -123,13 +124,29 @@ function start(from = 0) {
   last = performance.now(); if (!running) { running = true; requestAnimationFrame(frame); }
 }
 $('#replay').onclick = () => start(0);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { full.pause(); return; }
-  if (running && !NOSOUND && fullOK && !ended) full.play().catch(() => {});
-});
+/* ---------- pausa ----------
+   Botón de pausa arriba a la izquierda. Si cambias de ventana/aplicación o la pantalla se apaga, queda en pausa
+   y aparece el botón «Reanudar». */
+let paused = false;
+function setPaused(p) {
+  if (!running || ended || p === paused) return; paused = p;
+  $('#pauseOv').classList.toggle('on', p);
+  if (p) { full.pause(); }
+  else {
+    last = performance.now();                                       // sin salto de tiempo al reanudar
+    if (!NOSOUND && fullOK) { if (ac && ac.state === 'suspended') ac.resume(); full.play().catch(() => {}); }
+  }
+}
+PXI.wire($('#pauseBtn'), 'tick'); PXI.wire($('#resumeBtn'), 'tick');
+$('#pauseBtn').addEventListener('click', () => setPaused(true));
+$('#resumeBtn').addEventListener('click', () => setPaused(false));
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+addEventListener('blur', () => setPaused(true));
+addEventListener('pagehide', () => setPaused(true));
 
 function frame(now) {
   requestAnimationFrame(frame);
+  if (paused) { last = now; return; }                              // en pausa: el tiempo, el audio y la animación se detienen
   const rdt = now - last, dt = Math.min(.05, rdt / 1000); last = now;
   if (!FREEZE && !ended) {
     t += dt;

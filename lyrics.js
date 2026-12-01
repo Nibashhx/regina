@@ -57,6 +57,12 @@ const AJUSTE_LINEAS = {};
 //   pulsa "Copiar" y pega aquí el resultado (reemplaza la línea de abajo). Mientras esté vacío se usa el reparto automático.
 const LINE_STARTS = [];
 
+// ► SINCRONIZACIÓN POR COMPASES (medida del audio): la canción lleva un compás cada 2.31 s y el primero cae en t = 0.70 s.
+//   La letra ocupa 16 compases (canción 0:39.7 → 1:16.7). LINE_BARS = cuántos compases ocupa cada línea (suma 16).
+//   Esto se usa mientras LINE_STARTS esté vacío. Si todo va un poco adelantado/atrasado, mueve LYRIC_SHIFT (segundos).
+const BAR_START = 0.70, BAR = 2.31, LYRIC_SHIFT = 0;
+const LINE_BARS = [1, 1, 1, 1, 1, 1, 1, 1,   1, 1, 1, 2, 1, 1, 1];
+
 /* ---- AUDIO ---- */
 const SONG_FULL = 262.9;          // duración de assets/full.mp3 (segundos)
 const AUDIO_OFFSET = 39.0;        // la canción entra en su minuto 0:39
@@ -74,7 +80,7 @@ function _plan(en, es) {
     return { gap: e.gap, ce, cs, w: e.text.length + (e.gap ? 14 : 0) };
   });
   // ► Si hay tiempos marcados con sync.html (en LINE_STARTS, o guardados en este navegador), se usan esos y se ignora el reparto automático.
-  const manual = (LINE_STARTS.length === rows.length) ? LINE_STARTS : (() => { try { const a = JSON.parse(localStorage.getItem('regina.lineStarts') || 'null'); return Array.isArray(a) && a.length === rows.length ? a : null; } catch (e) { return null; } })();
+  const manual = (LINE_STARTS.length === rows.length) ? LINE_STARTS : (() => { try { const a = JSON.parse(localStorage.getItem('regina.lineStarts') || 'null'); return Array.isArray(a) && a.length === rows.length ? a : null; } catch (e) { return null; } })() || (LINE_BARS.length === rows.length ? LINE_BARS.map((b, i, arr) => +(BAR_START + LYRIC_SHIFT + arr.slice(0, i).reduce((x, y) => x + y, 0) * BAR).toFixed(2)) : null);
   if (manual) {
     const sc = [];
     rows.forEach((r, i) => {
@@ -115,7 +121,7 @@ window.SHOW = {
   },
   lyric: {
     end: 38.0,                    // fin de la última frase
-    pop: [0, 0.75, 1.0],          // ÚNICA estrella al empezar (tras pulsar "Sí"): crece, cubre y corta a la primera frase
+    pop: [0, 0.4, 0.6],          // ÚNICA estrella al empezar (tras pulsar "Sí"): crece, cubre y corta a la primera frase
     wipe: 38.0,                   // fin de la letra: corte seco a crema (sin estrella)
     reveal: 38.6,                 // ÚNICA estrella del final: se abre como iris y aparece el mundo 3D
     revealEnd: 40.4,              // el iris termina de abrirse
