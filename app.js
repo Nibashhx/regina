@@ -30,9 +30,9 @@ function renderUI() {
   T($('#askText'), L.ask, US + 1, C, maxQ, 'center');
   T($('#yesTx'), L.yes, US + 1, K); T($('#noTx'), L.no, US + 1, K);
   T($('#nopeText'), L.nope, US, C, Math.min(innerWidth * .9, 150 * US) - 14 * US, 'center'); T($('#backTx'), L.back, US + 1, K);
-  T($('#replayTx'), L.replay, US + 1, K); T($('#endTitle'), 'REGINA.EXE', small, K); PXI.icon($('#endCloseIco'), 'close', small, K);
+  T($("#replayTx"), L.replay, Math.max(2, US - 1), K); T($('#endTitle'), 'REGINA.EXE', small, K); PXI.icon($('#endCloseIco'), 'close', small, K);
   T($('#endText'), SHOW.finale[lang], US, C, Math.min(innerWidth * .86, 130 * US) - 20 * US, 'center'); $('#hint').textContent = L.hint; document.documentElement.lang = lang;
-  PXI.icon($('#pauseIco'), 'pause', Math.max(2, US - 1), K); PXI.icon($('#restartIco'), 'restart', Math.max(2, US - 1), K); T($('#resumeTx'), L.resume, US + 1, K); T($('#restart2Tx'), L.restart, US + 1, K); T($('#pausedTx'), L.paused, US + 1, C);
+  PXI.icon($('#pauseIco'), 'pause', Math.max(2, US - 1), K); PXI.icon($('#restartIco'), 'restart', Math.max(1, Math.round(small * 7 / 11)), K); const pw = Math.min(innerWidth * .56, 78 * US); T($('#resumeTx'), L.resume, small, K, pw, 'center'); T($('#restart2Tx'), L.restart, small, K, pw, 'center'); T($('#pausedTx'), L.paused, US, C, pw, 'center');
 }
 
 const screens = { ask: $('#ask'), nope: $('#nope'), show: $('#show') };
@@ -67,7 +67,8 @@ if (nopeImg.complete && nopeImg.naturalWidth > 0) nopeImg.classList.add('ok');
 const canvas = $('#c'), lyc = $('#lyc');
 let dpr = 1;
 function layout() { dpr = Math.min(devicePixelRatio || 1, 2); Engine.setView(canvas, innerWidth, innerHeight, dpr); LyricFX.setView(lyc, innerWidth, innerHeight, dpr, LY); }
-let rz = 0; addEventListener('resize', () => { setUnit(); renderUI(); clearTimeout(rz); rz = setTimeout(() => { if (Engine.ready) layout(); }, 200); });
+let rz = 0; addEventListener('resize', () => { setUnit(); renderUI(); clearTimeout(rz); rz = setTimeout(() => { if (Engine.ready && innerWidth > 50 && innerHeight > 50) layout(); }, 200); });
+function lycFix() { lyc.style.display = lycOn ? '' : 'none'; }
 
 /* control manual SOLO al final del video */
 const U = Engine.user, pts = new Map(); let pinch0 = 0, t = 0;
@@ -136,6 +137,8 @@ function setPaused(p) {
   if (p) { full.pause(); }
   else {
     last = performance.now();                                       // sin salto de tiempo al reanudar
+    // al volver de otra app el navegador puede haber vaciado/redimensionado los lienzos: se rehacen (si no, todo quedaba en negro)
+    if (Engine.ready && innerWidth > 50 && innerHeight > 50) { layout(); Engine.refresh(); lycFix(); }
     if (!NOSOUND && fullOK && !ended) { if (ac && ac.state === 'suspended') ac.resume(); full.play().catch(() => {}); }
   }
 }
@@ -150,7 +153,7 @@ addEventListener('pagehide', () => setPaused(true));
 function frame(now) {
   requestAnimationFrame(frame);
   if (paused) { last = now; return; }                              // en pausa: el tiempo, el audio y la animación se detienen
-  const rdt = now - last, dt = Math.min(.05, rdt / 1000); last = now;
+  const rdt = Math.max(0, now - last), dt = Math.min(.05, rdt / 1000); last = now;
   if (!FREEZE) {
     t += dt;      // el reloj nunca se detiene: al acabar la canción la aurora sigue moviéndose y la luna sigue orbitando
     if (!ended) {

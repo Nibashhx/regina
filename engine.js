@@ -54,7 +54,7 @@ const RS = 5200, CEN_Y = 500;                                  // esfera celeste
 const sph = (phi, th, R) => [R * Math.cos(th) * Math.sin(phi), CEN_Y + R * Math.sin(th), R * Math.cos(th) * Math.cos(phi)];
 // Cada pieza tiene un ESCENARIO (donde se genera y se muestra de cerca) y un FONDO (donde se queda flotando)
 const AF = [0, 1050, -2800], AUR_HW = 700;                     // aurora: escenario en -z (ancho ±700: cabe entera en cuadro)
-const BF = { cx: 0, cy: 1000, cz: -300, cr: 1900, span: .85, m0: 21, m1: 28, s0: 44, s1: 50, expl: 58, explDur: 2.6, K: 135 };   // aurora inicial (arco de radio cr) → mariposa (m0..m1) → esfera (s0..s1) → explosión (expl); tiempos locales de la aurora
+const BF = { cx: 0, cy: 1000, cz: -300, cr: 1900, span: .85, m0: 21, m1: 28, s0: 44, s1: 50, expl: 58, explDur: 2.6, K: 135, heartR: 130 };   // aurora inicial (arco de radio cr) → mariposa (m0..m1) → esfera (s0..s1) → explosión (expl); tiempos locales de la aurora
 const SP = 1.3;                                                   // velocidad base del paseo 3D (+30 %)
 const MOON_W = .075;                                            // velocidad a la que la luna orbita la flor (rad/s)
 const AUR_R = 4300, AUR_TH0 = 0, AUR_TH1 = .46;              // aurora al fondo: ANILLO de 360° alrededor de la rosa (la rosa es el centro)
@@ -196,6 +196,8 @@ function build(density) {
     const tok = size >= 2 && rand() < .3 ? choice(SHORT_IDS) : choice(SYM_IDS);
     rows.push([AUR, r, u, v, tok, size, aurPal[r], .9 + 3.6 * Math.pow(1 - v, 1.5) + rand() * .6, .5 + 10 * (u * .7 + .3 * rand())]); }
 
+  // --- CORAZÓN rojo (poco denso) que aparece un momento en el centro de la esfera ---
+  for (let k = 0; k < 560; k++) rows.push([AUR, 10, rand(), rand(), choice(SYM_IDS), choice([1, 1, 2]), choice([PAL_OUTER, PAL_OUTER, PAL_MIDDLE]), 2.4 + rand() * .8, .5]);
   const N = rows.length, w = { N, nR, nM0: nR, nM1: nM_end, nA0: nM_end, nCenter: nC };
   const f32 = () => new Float32Array(N);
   w.kind = new Uint8Array(N); w.grp = new Int16Array(N); w.tok = new Uint8Array(N); w.size = new Uint8Array(N); w.pal = new Uint8Array(N);
@@ -218,6 +220,8 @@ function build(density) {
       const gx = normal(0, 1), gy = normal(0, 1), gz = normal(0, 1), gl = Math.hypot(gx, gy, gz) || 1, rs = 330 * (.8 + .2 * rand()); w.SX[i] = gx / gl * rs; w.SY[i] = gy / gl * rs; w.SZ[i] = gz / gl * rs; }   // esfera final
     w.w1[i] = uni(.25, .9); w.w2[i] = uni(.25, .9); w.p1[i] = uni(0, 6.2832); w.p2[i] = uni(0, 6.2832);
     w.swirl[i] = uni(-.35, .35); w.twW[i] = uni(1.2, 3.5); w.twPh[i] = uni(0, 6.2832); w.rk[i] = rand(); w.aux[i] = rand() < .5 ? 1 : 0;
+    if (ent === 2 && w.grp[i] < 10 && i % 18 === 0) { const s = rand() < .12 ? .95 + .05 * rand() : rand(), side = i % 36 === 0 ? 1 : -1;   // ANTENAS de la mariposa: dos curvas que suben y se abren, con una bolita en la punta
+      w.BX[i] = side * (.1 + .9 * Math.pow(s, 1.2)) * BF.K; w.BY[i] = (1.95 + 1.5 * s - .4 * s * s) * BF.K; w.BZ[i] = (rand() - .5) * 14; w.rk[i] = rand() * .22; }
   }
   w.glLayer = glLayer; w.glPhi = glPhi; w.glPh = glPh; w.glWo = glWo; w.G = glLayer.length; w.coreGroup = glLayer.indexOf(4);
   // candidatos a destello
@@ -362,8 +366,17 @@ function computeAur(w, T, t) {
   const thr = T >= BF.expl ? thrB + (1 - thrB) * sm(ex * 1.6) : thrB;             // al expandirse van apareciendo poco a poco (sin saltos)
   const par = settled ? 1 : (T < BF.m1 + .5 ? 1 : 0);
   const arot = .038 * Math.max(0, T - BF.expl);                    // el anillo gira despacio alrededor del mundo: la aurora siempre está en movimiento
+  const heartA = sm((T - 50) / 2) * (1 - sm((T - 56) / 1.8));
   const flash = T >= BF.expl ? Math.exp(-(T - BF.expl) * 1.6) : 0;
   for (let i = w.nA0; i < w.N; i++) {
+    if (w.grp[i] >= 10) {   // corazón rojo en el centro de la esfera: aparece un momento (poco denso), late y se desvanece antes de la expansión
+      if (heartA < .02 || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; }
+      const a = w.U[i] * TWO, ring = w.V[i] < .5, hh = ring ? 1 : Math.sqrt((w.V[i] - .5) * 2), hx = 16 * Math.pow(Math.sin(a), 3) * hh, hy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * hh;
+      const sc = BF.heartR / 17 * (1 + .07 * Math.sin(T * 7)) * (.6 + .4 * heartA);
+      w.X[i] = BF.cx + hx * sc * .84; w.Z[i] = BF.cz - hx * sc * .5; w.Y[i] = BF.cy + hy * sc + 10;
+      w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.0;
+      finish(w, i, T, 0, 0, heartA); continue;
+    }
     if (T < w.appear[i] || w.rk[i] > eff || w.rk[i] > thr) { w.LV[i] = 0; w.seen[i] = 0; continue; }
     const u = w.U[i], v = w.V[i], r = w.grp[i];
     if (settled) {   // ya está en el anillo de fondo (360°): solo se calcula lo que queda frente a la cámara
@@ -416,7 +429,7 @@ function buildTour() {
   // [t, tx, ty, tz, yaw, pitch, distancia en múltiplos de baseD]
   tour = [
     // 1) AURORA: cortinas curvas (de frente) → se convierten en mariposa y la cámara le da una vuelta completa → esfera que pierde densidad → explosión y anillo
-    [sA - 8, 0, 1000, -1900, .15, -.04, 3.3], [sA + 10.8, 0, 1000, -1900, 0, -.03, 3.1], [sA + 14.5, 0, 1000, -1900, -.2, 0, 2.8],
+    [sA - 8, 0, 1000, -1900, .15, -.04, 2.4], [sA + 10.8, 0, 1000, -1900, 0, -.03, 2.25], [sA + 14.5, 0, 1000, -1900, -.2, 0, 2.1],
     [sA + 17, 0, 1000, -1000, -.1, .02, 2.0], [sA + 21.5, BF.cx, BF.cy, BF.cz, 0, .03, 1.25],
     [sA + 24.6, BF.cx, BF.cy, BF.cz, 1.57, .12, 1.2], [sA + 27.7, BF.cx, BF.cy, BF.cz, 3.14, .0, 1.15], [sA + 30.7, BF.cx, BF.cy, BF.cz, 4.71, .1, 1.2], [sA + 33.8, BF.cx, BF.cy, BF.cz, 6.28, .04, 1.25],
     [sA + 38.5, BF.cx, BF.cy, BF.cz, 6.6, .05, 1.0], [sA + 43.8, BF.cx, BF.cy, BF.cz, 7.0, .02, .8], [sA + 44.8, BF.cx, BF.cy, BF.cz, 7.0, 0, .8], [sA + 46.6, BF.cx, BF.cy, BF.cz, 6.6, -.04, 1.7],
@@ -560,7 +573,7 @@ function render(t, dt) {
 let lockQ = false;
 function setQuality(q) { quality = q; lockQ = true; glowEvery = 2; }
 function adapt(ms) {
-  if (lockQ) return;
+  if (lockQ || !(ms > 0)) return;
   emaMs += (ms - emaMs) * .08;
   if (emaMs > 34) { lowT += ms; highT = 0; } else if (emaMs < 18.5) { highT += ms; lowT = 0; } else { lowT = highT = 0; }
   if (lowT > 1500) { lowT = 0; quality = Math.max(.55, quality - .1); glowEvery = quality < .7 ? 3 : 2; }
@@ -569,5 +582,5 @@ function adapt(ms) {
 
 function configure(c) { Object.assign(cfg, c); if (CW) buildTour(); }
 function reset() { sparkles = []; sparkAcc = 0; srand = mulberry(99); if (W) { W.tinit.fill(0); W.seen.fill(0); } user.yaw = user.pitch = user.px = user.py = 0; user.zoom = 1; }
-window.Engine = { build, setView, configure, render, adapt, reset, setQuality, warm, user, get cam() { return cam; }, get tour() { return tour; }, get ready() { return !!W; }, get quality() { return quality; }, get count() { return W ? W.N : 0 }, get baseD() { return baseD; } };
+window.Engine = { refresh() { if (W) { resetAtlas(); glowFrame = 0; } }, build, setView, configure, render, adapt, reset, setQuality, warm, user, get cam() { return cam; }, get tour() { return tour; }, get ready() { return !!W; }, get quality() { return quality; }, get count() { return W ? W.N : 0 }, get baseD() { return baseD; } };
 })();
