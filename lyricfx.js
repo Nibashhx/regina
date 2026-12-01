@@ -60,7 +60,7 @@ function drawText(i, t, lang) {
   L.lines.forEach((ln, li) => {
     let x0 = Hh === 'l' ? mx : Hh === 'r' ? W * dpr - mx - ln.width : (W * dpr - ln.width) / 2, cx = x0;
     ln.w.forEach(w => {
-      const age = t - (sc.t + (i === 0 && S.pop ? S.pop[2] : 0) + .12 + step * wi); wi++;   // en la primera escena las palabras empiezan después de la estrella inicial
+      const age = t - (sc.t + (i === 0 ? Math.max(S.pop ? S.pop[2] : 0, (S.first || 0) - sc.t) : 0) + .12 + step * wi); wi++;   // en la primera escena las palabras empiezan después de la estrella inicial
       if (age > 0) { const a = clamp(age / .3); x.globalAlpha = .38 + .62 * a;                         // la palabra nueva entra tenue y se llena
         x.fillText(w.t, cx + (rr() - .5) * 1.6 * dpr, y0 + (li + .86) * L.fs + (rr() - .5) * 1.6 * dpr); }
       cx += w.ww + L.sp;

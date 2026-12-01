@@ -9,9 +9,9 @@ const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
 /* ---------- textos ---------- */
 const I18N = {
-  es: { ask: 'Eres Regina?', yes: 'Sí', no: 'No', back: 'Volver', nope: 'Entonces bye', replay: 'Ver otra vez ↻', resume: 'Reanudar', paused: 'En pausa', restart: 'Volver a empezar',
+  es: { ask: 'Eres Regina?', yes: 'Sí', no: 'No', back: 'Volver', nope: 'Entonces bye', replay: 'Ver otra vez', resume: 'Reanudar', paused: 'En pausa', restart: 'Volver a empezar',
         noaudio: 'No se pudo reproducir assets/full.mp3 — se muestra sin música', hint: 'Ahora explora: arrastra para girar · pellizca para acercar · dos dedos para mover' },
-  en: { ask: 'Are you Regina?', yes: 'Yes', no: 'No', back: 'Back', nope: 'Then bye', replay: 'Watch again ↻', resume: 'Resume', paused: 'Paused', restart: 'Start over',
+  en: { ask: 'Are you Regina?', yes: 'Yes', no: 'No', back: 'Back', nope: 'Then bye', replay: 'Watch again', resume: 'Resume', paused: 'Paused', restart: 'Start over',
         noaudio: 'Could not play assets/full.mp3 — playing without music', hint: 'Now explore: drag to rotate · pinch to zoom · two fingers to move' }
 };
 let lang = 'es';
@@ -30,7 +30,8 @@ function renderUI() {
   T($('#askText'), L.ask, US + 1, C, maxQ, 'center');
   T($('#yesTx'), L.yes, US + 1, K); T($('#noTx'), L.no, US + 1, K);
   T($('#nopeText'), L.nope, US, C, Math.min(innerWidth * .9, 150 * US) - 14 * US, 'center'); T($('#backTx'), L.back, US + 1, K);
-  $('#replay').textContent = L.replay; $('#hint').textContent = L.hint; document.documentElement.lang = lang;
+  T($('#replayTx'), L.replay, US + 1, K); T($('#endTitle'), 'REGINA.EXE', small, K); PXI.icon($('#endCloseIco'), 'close', small, K);
+  T($('#endText'), SHOW.finale[lang], US, C, Math.min(innerWidth * .86, 130 * US) - 20 * US, 'center'); $('#hint').textContent = L.hint; document.documentElement.lang = lang;
   PXI.icon($('#pauseIco'), 'pause', Math.max(2, US - 1), K); PXI.icon($('#restartIco'), 'restart', Math.max(2, US - 1), K); T($('#resumeTx'), L.resume, US + 1, K); T($('#restart2Tx'), L.restart, US + 1, K); T($('#pausedTx'), L.paused, US + 1, C);
 }
 
@@ -41,7 +42,7 @@ function go(name) {
   if (w) { w.classList.remove('closing'); w.style.animation = 'none'; void w.offsetWidth; w.style.animation = ''; }
   $('#lang').style.display = name === 'show' ? 'none' : '';
 }
-function applyLang() { renderUI(); $('#msg').textContent = SHOW.finale[lang]; }
+function applyLang() { renderUI(); }
 PXI.wire($('#lang'), 'tick'); PXI.wire($('#yes'), 'yes'); PXI.wire($('#no'), 'no'); PXI.wire($('#back'), 'tick');
 $('#lang').addEventListener('click', () => { lang = lang === 'es' ? 'en' : 'es'; try { localStorage.setItem('lang', lang); } catch (e) {} applyLang(); });
 $('#no').addEventListener('click', () => setTimeout(() => go('nope'), 220));
@@ -111,7 +112,7 @@ function start(from = 0) {
   Engine.configure({ tAur: T_AUR, tMoon: T_MOON, tRose: T_ROSE, tFin: T_FIN, tEnd: SHOW.end, roseSpeed: SHOW.roseSpeed || 1 });
   layout(); Engine.reset(); pts.clear(); if (qs.has('q')) Engine.setQuality(parseFloat(qs.get('q')));
   t = from; hinted = false; lycOn = true; ended = false; paused = false; $('#pauseOv').classList.remove('on'); lyc.style.display = '';
-  $('#endbar').classList.remove('on'); $('#msg').classList.remove('on'); $('#hint').classList.remove('on'); canvas.classList.remove('free');
+  $('#endwrap').classList.remove('on'); $('#hint').classList.remove('on'); canvas.classList.remove('free');
   $('#lang').style.display = from < LY.revealEnd ? '' : 'none';
   canvas.style.opacity = from >= LY.wipe ? 1 : 0;
   full.pause();
@@ -124,17 +125,18 @@ function start(from = 0) {
   last = performance.now(); if (!running) { running = true; requestAnimationFrame(frame); }
 }
 $('#replay').onclick = () => start(0);
+PXI.wire($('#replay'), 'tick'); PXI.wire($('#endClose'), 'tick'); $('#endClose').addEventListener('click', () => $('#endwrap').classList.remove('on'));
 /* ---------- pausa ----------
    Botón de pausa arriba a la izquierda. Si cambias de ventana/aplicación o la pantalla se apaga, queda en pausa
    y aparece el botón «Reanudar». */
 let paused = false;
 function setPaused(p) {
-  if (!running || ended || p === paused) return; paused = p;
+  if (!running || p === paused) return; paused = p;
   $('#pauseOv').classList.toggle('on', p);
   if (p) { full.pause(); }
   else {
     last = performance.now();                                       // sin salto de tiempo al reanudar
-    if (!NOSOUND && fullOK) { if (ac && ac.state === 'suspended') ac.resume(); full.play().catch(() => {}); }
+    if (!NOSOUND && fullOK && !ended) { if (ac && ac.state === 'suspended') ac.resume(); full.play().catch(() => {}); }
   }
 }
 PXI.wire($('#pauseBtn'), 'tick'); PXI.wire($('#resumeBtn'), 'tick'); PXI.wire($('#restartBtn'), 'tick'); PXI.wire($('#restart2'), 'tick');
@@ -149,14 +151,16 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (paused) { last = now; return; }                              // en pausa: el tiempo, el audio y la animación se detienen
   const rdt = now - last, dt = Math.min(.05, rdt / 1000); last = now;
-  if (!FREEZE && !ended) {
-    t += dt;
-    if (!NOSOUND && fullOK) {
-      // el reloj sigue al audio (sincronía)
-      if (!full.paused && full.readyState > 2) { const ta = full.currentTime - OFF; if (Math.abs(ta - t) > .12) t = ta; }
-      setVol(fadeVol(t));
+  if (!FREEZE) {
+    t += dt;      // el reloj nunca se detiene: al acabar la canción la aurora sigue moviéndose y la luna sigue orbitando
+    if (!ended) {
+      if (!NOSOUND && fullOK) {
+        // el reloj sigue al audio (sincronía)
+        if (!full.paused && full.readyState > 2) { const ta = full.currentTime - OFF; if (Math.abs(ta - t) > .12) t = ta; }
+        setVol(fadeVol(t));
+      }
+      if (t >= SHOW.end) { ended = true; full.pause(); $('#endwrap').classList.add('on'); const w = $('#endwin'); w.style.animation = 'none'; void w.offsetWidth; w.style.animation = ''; }
     }
-    if (t >= SHOW.end) { t = SHOW.end; ended = true; }
   }
 
   // fase 1: video de letra (capa 2D) → termina con un iris en forma de estrella que revela el 3D
@@ -167,8 +171,6 @@ function frame(now) {
 
   // al final se puede explorar con el dedo
   if (!hinted && t >= T_FIN + 1) { hinted = true; canvas.classList.add('free'); $('#hint').classList.add('on'); setTimeout(() => $('#hint').classList.remove('on'), 8000); }
-  $('#msg').classList.toggle('on', t >= T_FIN + 3);
-  if (ended) $('#endbar').classList.add('on');
 }
 
 /* ---------- arranque ---------- */

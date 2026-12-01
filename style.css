@@ -81,8 +81,14 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
   opacity:0;transition:opacity 1s;pointer-events:none;width:max-content;max-width:88%;text-align:center;line-height:1.35}
 #hint.on{opacity:.9}
 
-#endbar{position:absolute;z-index:6;left:0;right:0;top:calc(var(--safe-t) + 14px);display:flex;justify-content:center;opacity:0;pointer-events:none;transition:opacity 1s}
-#endbar.on{opacity:1;pointer-events:auto}
+/* ventana final (Win98) en el centro: mensaje + «Ver otra vez», se puede cerrar */
+#endwrap{position:absolute;inset:0;z-index:20;display:none;align-items:center;justify-content:center;pointer-events:none}
+#endwrap.on{display:flex}
+#endwin{pointer-events:auto;width:min(86vw,calc(var(--u)*130))}
+.tbx{display:flex;align-items:center;justify-content:center;width:calc(var(--u)*8);height:calc(var(--u)*8);padding:0;cursor:pointer;background:var(--cream-face);
+  border:var(--u) solid;border-color:var(--cream-hi) var(--cream-dk) var(--cream-dk) var(--cream-hi)}
+.tbx:active,.tbx.down{border-color:var(--cream-dk) var(--cream-hi) var(--cream-hi) var(--cream-dk);background:#e4dcc1}
+#endwin .w98{flex:none;min-width:calc(var(--u)*56)}
 #notice{position:absolute;z-index:7;left:50%;top:60px;transform:translateX(-50%);max-width:88%;text-align:center;font-size:.8rem;opacity:0;transition:opacity .6s;
   background:rgba(0,0,0,.55);padding:.4rem .8rem;border-radius:10px}
 #notice.on{opacity:.9}

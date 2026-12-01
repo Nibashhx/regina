@@ -63,11 +63,11 @@ const ICONS = {
   close: [".......", ".##.##.", "..###..", "...#...", "..###..", ".##.##.", "......."],
   pause: [".......", ".##.##.", ".##.##.", ".##.##.", ".##.##.", ".##.##.", "......."],
   play: ["#......", "###....", "#####..", "#######", "#####..", "###....", "#......"],
-  restart: ["..####.", ".#....#", "#.....#", "###...#", ".#....#", "..#..#.", "...##.."]
+  restart: ["..#######", ".#....###", "#......#.", "#........", "#........", "#.......#", ".#.....#.", "..#...#..", "...###..."]
 };
 function icon(el, name, scale = 2, color = INK) {
-  const rows = ICONS[name], c = document.createElement("canvas"); c.width = 7 * scale; c.height = 7 * scale; c.className = "pxc"; const x = c.getContext("2d"); x.fillStyle = color;
-  rows.forEach((r, y) => { for (let i = 0; i < 7; i++) if (r[i] === "#") x.fillRect(i * scale, y * scale, scale, scale); });
+  const rows = ICONS[name], n = rows.length, c = document.createElement("canvas"); c.width = n * scale; c.height = n * scale; c.className = "pxc"; const x = c.getContext("2d"); x.fillStyle = color;
+  rows.forEach((r, y) => { for (let i = 0; i < n; i++) if (r[i] === "#") x.fillRect(i * scale, y * scale, scale, scale); });
   el.textContent = ""; el.appendChild(c); el.setAttribute("aria-label", name);
 }
 function heart(el, scale = 3, color = CREAM) {

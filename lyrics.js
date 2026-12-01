@@ -55,7 +55,7 @@ const AJUSTE_LINEAS = {};
 
 // ► TIEMPOS EXACTOS: abre sync.html (http://localhost:8123/sync.html), marca el inicio de cada línea mientras suena la canción,
 //   pulsa "Copiar" y pega aquí el resultado (reemplaza la línea de abajo). Mientras esté vacío se usa el reparto automático.
-const LINE_STARTS = [];
+const LINE_STARTS = [3.51, 5.49, 7.93, 10.12, 12.67, 14.72, 16.93, 19.64, 21.13, 24.09, 26.00, 28.69, 30.86, 33.06, 35.33];   // inicio real de cada línea (de una base pública de letras sincronizadas; t = tiempo de canción − 39)
 
 // ► SINCRONIZACIÓN POR COMPASES (medida del audio): la canción lleva un compás cada 2.31 s y el primero cae en t = 0.70 s.
 //   La letra ocupa 16 compases (canción 0:39.7 → 1:16.7). LINE_BARS = cuántos compases ocupa cada línea (suma 16).
@@ -147,6 +147,7 @@ window.SHOW = {
   },
   lyric: {
     end: 38.0,                    // fin de la última frase
+    first: LINE_STARTS.length ? LINE_STARTS[0] - LYRIC_LEAD : 0,   // la primera frase aparece cuando entra la voz
     pop: [0, 0.4, 0.6],          // ÚNICA estrella al empezar (tras pulsar "Sí"): crece, cubre y corta a la primera frase
     wipe: 38.0,                   // fin de la letra: corte seco a crema (sin estrella)
     reveal: 38.6,                 // ÚNICA estrella del final: se abre como iris y aparece el mundo 3D

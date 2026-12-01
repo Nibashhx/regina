@@ -57,7 +57,7 @@ const AF = [0, 1050, -2800], AUR_HW = 700;                     // aurora: escena
 const BF = { cx: 0, cy: 900, cz: -1400, comp0: 17, comp1: 27.5, expl: 28.5, explDur: 1.1, K: 135 };   // mariposa de aurora: centro, momento de comprimirse / explotar (tiempo local de la aurora), tamaño
 const SP = 1.3;                                                   // velocidad base del paseo 3D (+30 %)
 const MOON_W = .075;                                            // velocidad a la que la luna orbita la flor (rad/s)
-const AUR_R = 4300, AUR_TH0 = 0, AUR_TH1 = .28;              // aurora al fondo: ANILLO de 360° alrededor de la rosa (la rosa es el centro)
+const AUR_R = 4300, AUR_TH0 = 0, AUR_TH1 = .46;              // aurora al fondo: ANILLO de 360° alrededor de la rosa (la rosa es el centro)
 const MF = [2600, 1000, 0], MRF = 440;                         // luna: escenario en +x
 const MOON_PHI = 2.3, MOON_TH = .55, MRB = 900;                // luna al fondo: sobre la banda de la aurora (no se cruzan)
 const MB = sph(MOON_PHI, MOON_TH, RS);
@@ -189,7 +189,7 @@ function build(density) {
     row[9] = clip(tex, .25, 1.7); row[10] = inner ? .9 : 1; rows.push(row); }
   const nM_end = rows.length;
   // --- AURORA: cortinas verticales de glifos ---
-  const nA = Math.floor(9000 * density), RIBS = 5, cols = 220, perRib = Math.floor(nA / RIBS), per = Math.max(2, Math.floor(perRib / cols));
+  const nA = Math.floor(13000 * density), RIBS = 5, cols = 220, perRib = Math.floor(nA / RIBS), per = Math.max(2, Math.floor(perRib / cols));
   const aurPal = [5, 6, 7, 8, 5];
   for (let r = 0; r < RIBS; r++) for (let c = 0; c < cols; c++) for (let j = 0; j < per; j++) {
     const u = (c + rand()) / cols, v = Math.pow(rand(), 1.7), size = choice([0, 1, 1, 2, 2]);
@@ -336,28 +336,31 @@ function computeAur(w, T, t) {
   const bloom = sm((T - 10) / 6), gate = sm((T - 6) / 4), TWO = 2 * PI, caz = Math.atan2(cam.fx, cam.fz);   // caz: hacia dónde mira la cámara
   // 1) MARIPOSA aleteando · 2) se comprime poco a poco en una masa pequeña · 3) explota de golpe y queda el ANILLO de aurora
   const cp = sm((T - BF.comp0) / (BF.comp1 - BF.comp0)), kC = 1 - .94 * cp, spin = T > BF.comp0 ? .035 * (T - BF.comp0) * (T - BF.comp0) : 0;
-  const fa = (.95 - .5 * cp) * Math.sin(T * 6.4), cf = Math.cos(fa), sf = Math.sin(fa), cs = Math.cos(spin), ss = Math.sin(spin);
+  const fAmp = .95 - .5 * cp, fPh = T * 4.6, cs = Math.cos(spin), ss = Math.sin(spin), flying = T < BF.expl + BF.explDur;
   const ex = clip((T - BF.expl) / BF.explDur, 0, 1), mix = 1 - Math.pow(1 - ex, 4), settled = T > BF.expl + BF.explDur + .4;
-  const thr = T < BF.expl ? Math.max(.3, kC + .12) : 1;          // la masa comprimida dibuja menos partículas (se ve igual y cuesta menos)
-  const par = settled ? 3 : (T < BF.expl + BF.explDur ? 0 : 1);   // mariposa y explosión se actualizan en cada cuadro
+  const thr = T < BF.expl ? Math.max(.18, .5 * kC + .08) : 1;     // la mariposa es más ligera (menos partículas) y la masa comprimida aún menos
+  const par = settled ? 1 : (flying ? 0 : 1);                      // mariposa y explosión se actualizan en cada cuadro; el anillo cada dos (antes cada cuatro: se veía a saltos)
+  const arot = .045 * Math.max(0, T - BF.expl);                    // el anillo gira despacio alrededor del mundo: la aurora siempre está en movimiento
   for (let i = w.nA0; i < w.N; i++) {
     if (T < w.appear[i] || w.rk[i] > eff || w.rk[i] > thr) { w.LV[i] = 0; w.seen[i] = 0; continue; }
     const u = w.U[i];
     if (settled) {   // ya está en el anillo de fondo (360°): solo se calcula lo que queda frente a la cámara
-      const d = Math.abs((((u * TWO - caz) + PI) % TWO + TWO) % TWO - PI); if (d > 1.9) { w.LV[i] = 0; w.seen[i] = 0; continue; }
+      const d = Math.abs((((u * TWO + arot - caz) + PI) % TWO + TWO) % TWO - PI); if (d > 2.3) { w.LV[i] = 0; w.seen[i] = 0; continue; }
     }
     if (w.seen[i] && ((i + frameNo) & par)) continue; w.seen[i] = 1;
     // mariposa: alas que aletean alrededor del eje del cuerpo; al comprimirse gira cada vez más rápido
     const bx = w.BX[i] * kC, by = w.BY[i] * kC, bz = w.BZ[i] * kC;
+    // el aleteo viaja por el ala (la punta va un poco retrasada) y tiene un pequeño rebote: movimiento más fluido y orgánico
+    const fa = fAmp * (Math.sin(fPh - .0035 * Math.abs(bx) / kC) + .22 * Math.sin(2 * fPh - .007 * Math.abs(bx) / kC)) / 1.15, cf = Math.cos(fa), sf = Math.sin(fa);
     let x0 = bx * cf, z0 = Math.abs(bx) * sf + bz;
     if (spin) { const xr = x0 * cs + z0 * ss; z0 = -x0 * ss + z0 * cs; x0 = xr; }
     let X = BF.cx + x0, Y = BF.cy + by, Z = BF.cz + z0;
     if (mix > 0) {   // anillo de aurora alrededor del mundo (cortinas que ondulan, como antes)
-      const r = w.grp[i], v = w.V[i], hgt = 600 + 100 * (r % 3), y0 = 760 + r * 60;
-      const lx = (u * 2 - 1) * AUR_HW + 90 * Math.sin(u * 9 + .3 * T + r);
-      const lz = r * 90 + lx * lx / (AUR_HW * AUR_HW) * 380 + 220 * Math.sin(u * 5.5 + .45 * T + r * 1.7) + 80 * Math.sin(u * 13 - .8 * T);
-      const yy = y0 + v * hgt * (.75 + .25 * Math.sin(u * 7 + .5 * T + r)) + 70 * Math.sin(u * 4 + .6 * T);
-      const phi = u * TWO, th = AUR_TH0 + clip((yy - 700) / 1000, 0, 1) * (AUR_TH1 - AUR_TH0), Rr = AUR_R + lz * 1.4, cth = Math.cos(th);
+      const r = w.grp[i], v = w.V[i], hgt = 780 + 120 * (r % 3), y0 = 760 + r * 60;
+      const lx = (u * 2 - 1) * AUR_HW + 130 * Math.sin(u * 9 + .55 * T + r);
+      const lz = r * 90 + lx * lx / (AUR_HW * AUR_HW) * 380 + 320 * Math.sin(u * 5.5 + .8 * T + r * 1.7) + 120 * Math.sin(u * 13 - 1.3 * T);
+      const yy = y0 + v * hgt * (.7 + .3 * Math.sin(u * 7 + .9 * T + r)) + 110 * Math.sin(u * 4 + 1.0 * T) + 60 * Math.sin(u * 11 - 1.6 * T + r);
+      const phi = u * TWO + arot * mix, th = AUR_TH0 + clip((yy - 700) / 1000, 0, 1) * (AUR_TH1 - AUR_TH0), Rr = AUR_R + lz * 1.4, cth = Math.cos(th);
       X += (Rr * cth * Math.sin(phi) - X) * mix; Y += (CEN_Y + Rr * Math.sin(th) - Y) * mix; Z += (Rr * cth * Math.cos(phi) - Z) * mix;
     }
     w.X[i] = X; w.Y[i] = Y; w.Z[i] = Z; w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.2 + 4.3 * mix;
