@@ -62,9 +62,13 @@ const ICONS = {
   max: [".......", ".#####.", ".#####.", ".#...#.", ".#...#.", ".#...#.", ".#####."],
   close: [".......", ".##.##.", "..###..", "...#...", "..###..", ".##.##.", "......."],
   pause: [".......", ".##.##.", ".##.##.", ".##.##.", ".##.##.", ".##.##.", "......."],
-  play: ["#......", "###....", "#####..", "#######", "#####..", "###....", "#......"],
-  restart: ["..#######", ".#....###", "#......#.", "#........", "#........", "#.......#", ".#.....#.", "..#...#..", "...###..."]
+  play: ["#......", "###....", "#####..", "#######", "#####..", "###....", "#......"]
 };
+/* flecha circular de «volver a empezar»: arco abierto arriba a la derecha con punta de flecha */
+ICONS.restart = (() => { const n = 11, cx = 5, cy = 6, g = [];
+  for (let y = 0; y < n; y++) { const row = []; for (let x = 0; x < n; x++) { const d = Math.hypot(x - cx, y - cy), a = Math.atan2(y - cy, x - cx) * 180 / Math.PI; row.push(Math.abs(d - 4) < .62 && !(a > -80 && a < -15) ? '#' : '.'); } g.push(row); }
+  [[6, 0], [6, 1], [7, 1], [6, 2], [7, 2], [8, 2], [6, 3], [7, 3], [6, 4]].forEach(([x, y]) => { g[y][x] = '#'; });
+  return g.map(r => r.join('')); })();
 function icon(el, name, scale = 2, color = INK) {
   const rows = ICONS[name], n = rows.length, c = document.createElement("canvas"); c.width = n * scale; c.height = n * scale; c.className = "pxc"; const x = c.getContext("2d"); x.fillStyle = color;
   rows.forEach((r, y) => { for (let i = 0; i < n; i++) if (r[i] === "#") x.fillRect(i * scale, y * scale, scale, scale); });

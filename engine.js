@@ -54,7 +54,7 @@ const RS = 5200, CEN_Y = 500;                                  // esfera celeste
 const sph = (phi, th, R) => [R * Math.cos(th) * Math.sin(phi), CEN_Y + R * Math.sin(th), R * Math.cos(th) * Math.cos(phi)];
 // Cada pieza tiene un ESCENARIO (donde se genera y se muestra de cerca) y un FONDO (donde se queda flotando)
 const AF = [0, 1050, -2800], AUR_HW = 700;                     // aurora: escenario en -z (ancho ±700: cabe entera en cuadro)
-const BF = { cx: 0, cy: 900, cz: -1400, comp0: 17, comp1: 27.5, expl: 28.5, explDur: 1.1, K: 135 };   // mariposa de aurora: centro, momento de comprimirse / explotar (tiempo local de la aurora), tamaño
+const BF = { cx: 0, cy: 1000, cz: -300, cr: 1900, span: .85, m0: 21, m1: 28, s0: 44, s1: 50, expl: 58, explDur: 1.1, K: 135 };   // aurora inicial (arco de radio cr) → mariposa (m0..m1) → esfera (s0..s1) → explosión (expl); tiempos locales de la aurora
 const SP = 1.3;                                                   // velocidad base del paseo 3D (+30 %)
 const MOON_W = .075;                                            // velocidad a la que la luna orbita la flor (rad/s)
 const AUR_R = 4300, AUR_TH0 = 0, AUR_TH1 = .46;              // aurora al fondo: ANILLO de 360° alrededor de la rosa (la rosa es el centro)
@@ -200,12 +200,13 @@ function build(density) {
   const f32 = () => new Float32Array(N);
   w.kind = new Uint8Array(N); w.grp = new Int16Array(N); w.tok = new Uint8Array(N); w.size = new Uint8Array(N); w.pal = new Uint8Array(N);
   for (const k of ['U', 'V', 'lvl0', 'tl', 'dur', 'appear', 'sx', 'sy', 'sz', 'amp', 'w1', 'w2', 'p1', 'p2', 'swirl', 'twW', 'twPh', 'rot', 'gs', 'rk', 'mt', 'sh',
-    'WP', 'BX', 'BY', 'BZ', 'X', 'Y', 'Z', 'TX', 'TY', 'TZ', 'PX', 'PY', 'PZ', 'LV']) w[k] = f32();
+    'WP', 'BX', 'BY', 'BZ', 'SX', 'SY', 'SZ', 'CL', 'SL', 'CU', 'SU', 'X', 'Y', 'Z', 'TX', 'TY', 'TZ', 'PX', 'PY', 'PZ', 'LV']) w[k] = f32();
   w.aux = new Uint8Array(N); w.tinit = new Uint8Array(N); w.seen = new Uint8Array(N);
   rows.forEach((r, i) => { w.kind[i] = r[0]; w.grp[i] = r[1]; w.U[i] = r[2]; w.V[i] = r[3]; w.tok[i] = r[4]; w.size[i] = r[5]; w.pal[i] = r[6]; w.lvl0[i] = r[7]; w.tl[i] = r[8]; w.mt[i] = r[9] === undefined ? 1 : r[9]; w.sh[i] = r[10] === undefined ? 1 : r[10]; });
   for (let i = 0; i < N; i++) {
     const k = w.kind[i], ent = i < nR ? 0 : i < nM_end ? 1 : 2; if (k === PETAL) { const uu = clip(w.U[i], 1e-4, 1); w.WP[i] = 1.2 * Math.pow(Math.sin(PI * uu), .45) * (.55 + .45 * uu); }
     w.dur[i] = uni(1.5, 2.8); w.appear[i] = w.tl[i] - 1.1; if (rand() < .07 && k !== STEM) w.appear[i] = Math.min(w.appear[i], uni(.2, 3.0));
+    if (ent === 1) { w.CL[i] = Math.cos(w.V[i]); w.SL[i] = Math.sin(w.V[i]); w.CU[i] = Math.cos(w.U[i]); w.SU[i] = Math.sin(w.U[i]); }
     if (ent === 0) {
       if (k === STEM) { w.sx[i] = normal(0, 150); w.sy[i] = -uni(95, 155); w.sz[i] = uni(-150, 150); w.rot[i] = uni(-6, 6); }
       else { w.sx[i] = uni(-470, 470); w.sy[i] = uni(-55, 685); w.sz[i] = uni(-300, 300); w.rot[i] = uni(-18, 18); }
@@ -213,7 +214,8 @@ function build(density) {
     } else if (ent === 1) { w.sx[i] = MF[0] + uni(-1800, 1800); w.sy[i] = MF[1] + uni(-1200, 1200); w.sz[i] = MF[2] + uni(-1500, 1500); w.rot[i] = uni(-18, 18); w.gs[i] = 1.2; w.amp[i] = uni(20, 90); }
     else { w.sx[i] = uni(-2200, 2200); w.sy[i] = uni(-300, 1900); w.sz[i] = uni(-4200, -1500); w.rot[i] = uni(-8, 8); w.gs[i] = 2.2; w.amp[i] = uni(30, 130); }
     if (ent === 2) { const th = w.U[i] * 12 * PI, rr = Math.exp(Math.cos(th)) - 2 * Math.cos(4 * th) - Math.pow(Math.sin(th / 12), 5), f = .22 + .78 * Math.sqrt(rand());   // curva de la mariposa (con relleno)
-      w.BX[i] = Math.sin(th) * rr * f * BF.K; w.BY[i] = (Math.cos(th) * rr * f - .55) * BF.K; w.BZ[i] = (rand() - .5) * 70; }
+      w.BX[i] = Math.sin(th) * rr * f * BF.K; w.BY[i] = (Math.cos(th) * rr * f - .55) * BF.K; w.BZ[i] = (rand() - .5) * 70;
+      const gx = normal(0, 1), gy = normal(0, 1), gz = normal(0, 1), gl = Math.hypot(gx, gy, gz) || 1, rs = 330 * (.8 + .2 * rand()); w.SX[i] = gx / gl * rs; w.SY[i] = gy / gl * rs; w.SZ[i] = gz / gl * rs; }   // esfera final
     w.w1[i] = uni(.25, .9); w.w2[i] = uni(.25, .9); w.p1[i] = uni(0, 6.2832); w.p2[i] = uni(0, 6.2832);
     w.swirl[i] = uni(-.35, .35); w.twW[i] = uni(1.2, 3.5); w.twPh[i] = uni(0, 6.2832); w.rk[i] = rand(); w.aux[i] = rand() < .5 ? 1 : 0;
   }
@@ -303,69 +305,84 @@ function computeRose(w, T) {
 
 // vuelo de formación + brillo (idéntico al del repo)
 function finish(w, i, T, bloom, bump, mul) {
-  const e = smr((T - w.tl[i]) / w.dur[i]), a = w.amp[i];
+  const e = smr((T - w.tl[i]) / w.dur[i]), a = w.amp[i], fade = clip((T - w.appear[i]) / .9, 0, 1);
+  if (e >= 1) {   // ya llegó a su sitio: sin vuelo, solo el brillo (mucho más barato)
+    w.PX[i] = w.X[i]; w.PY[i] = w.Y[i]; w.PZ[i] = w.Z[i];
+    w.LV[i] = (w.lvl0[i] + .5 * Math.sin(w.twW[i] * T + w.twPh[i]) + .5 * bloom + .3 * bloom * Math.sin(.9 * T) + 2.4 * bump) * fade * mul; return;
+  }
   const wx = w.sx[i] + a * Math.sin(w.w1[i] * T + w.p1[i]), wy = w.sy[i] + a * Math.cos(w.w2[i] * T + w.p2[i]), wz = w.sz[i] + a * Math.sin(w.w1[i] * T * .7 + w.p2[i]);
   const chx = w.X[i] - wx, chy = w.Y[i] - wy, sw = w.swirl[i] * Math.sin(PI * e);
   w.PX[i] = wx + chx * e - chy * sw; w.PY[i] = wy + chy * e + chx * sw; w.PZ[i] = wz + (w.Z[i] - wz) * e;
-  const fade = clip((T - w.appear[i]) / .9, 0, 1);
   w.LV[i] = (w.lvl0[i] + .5 * Math.sin(w.twW[i] * T + w.twPh[i]) + .5 * bloom + .3 * bloom * Math.sin(.9 * T) + 1.8 * Math.sin(PI * e) + 2.4 * bump) * fade * mul;
 }
 
 function computeMoon(w, T, t) {
-  const bloom = sm((T - 9) / 6), spin = .05 * T, gate = sm((T - 8) / 4), wpb = (T * .2) % 1.6 - .3;
+  const bloom = sm((T - 9) / 6), spin = .05 * T, gate = sm((T - 8) / 4), wpb = (T * .2) % 1.6 - .3, cSp = Math.cos(spin), sSp = Math.sin(spin);
+  const mpar = (t - cfg.tRose) > 3 ? 3 : 1;   // ya en el fondo (movimiento lento): se actualiza 1 de cada 4 cuadros
   // la luna ORBITA la flor: su azimut avanza con el tiempo (y sube y baja un poco, órbita inclinada) y su luz se recalcula para ver siempre una fase
   const phiM = MOON_PHI + MOON_W * Math.max(0, t - cfg.tRose), thM = MOON_TH + .14 * Math.sin(phiM - MOON_PHI), MBt = sph(phiM, thM, RS);
   const dnx = Math.sin(phiM) * Math.cos(thM), dny = Math.sin(thM), dnz = Math.cos(phiM) * Math.cos(thM), sn = Math.hypot(dnz, dnx) || 1;     // dirección centro→luna
   let blx = .3 * -dnx + .95 * (dnz / sn), bly = .3 * -dny, blz = .3 * -dnz + .95 * (-dnx / sn); const bln = Math.hypot(blx, bly, blz) || 1; blx /= bln; bly /= bln; blz /= bln;
   for (let i = w.nM0; i < w.nM1; i++) {
-    if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; } if (w.seen[i] && ((i + frameNo) & 1)) continue; w.seen[i] = 1;
-    const lat = w.V[i], lon = w.U[i] + spin, cl = Math.cos(lat), nx = cl * Math.cos(lon), ny = Math.sin(lat), nz = cl * Math.sin(lon);
+    if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; } if (w.seen[i] && ((i + frameNo) & mpar)) continue; w.seen[i] = 1;
+    const lon = w.U[i] + spin, cl = w.CL[i], nx = cl * (w.CU[i] * cSp - w.SU[i] * sSp), ny = w.SL[i], nz = cl * (w.SU[i] * cSp + w.CU[i] * sSp);   // senos/cosenos precalculados (la luna es lo más caro del paseo)
     // escenario → fondo del cielo (a partir de que empieza la rosa), con barrido de abajo hacia arriba
-    const b = sm(clip((t - cfg.tRose - 1.6 * (.5 + .5 * Math.sin(lat))) / 4.5, 0, 1)), R = (MRF + (MRB - MRF) * b) * w.sh[i];
+    const b = sm(clip((t - cfg.tRose - 1.6 * (.5 + .5 * ny)) / 4.5, 0, 1)), R = (MRF + (MRB - MRF) * b) * w.sh[i];
     w.X[i] = MF[0] + (MBt[0] - MF[0]) * b + R * nx; w.Y[i] = MF[1] + (MBt[1] - MF[1]) * b + R * ny; w.Z[i] = MF[2] + (MBt[2] - MF[2]) * b + R * nz;
     w.TX[i] = -nz; w.TY[i] = 0; w.TZ[i] = nx; w.tinit[i] = 1; w.gs[i] = 1.2 + 1.2 * (MRB / MRF - 1) * b;
     const lx = L_FG[0] + (blx - L_FG[0]) * b, ly = L_FG[1] + (bly - L_FG[1]) * b, lz = L_FG[2] + (blz - L_FG[2]) * b;
-    const lit = Math.pow(Math.max(0, nx * lx + ny * ly + nz * lz), .85) * w.mt[i];     // sombra (fase) × textura de mares/cráteres
+    const nl = Math.max(0, nx * lx + ny * ly + nz * lz), lit = Math.sqrt(nl) * Math.sqrt(Math.sqrt(nl)) * w.mt[i];     // ≈ nl^.75 (sin Math.pow)     // sombra (fase) × textura de mares/cráteres
     const bump = Math.exp(-Math.pow(((lon / (2 * PI)) % 1 - wpb) / .09, 2)) * gate * (.4 + lit);
     finish(w, i, T, bloom, bump, 1);
     w.LV[i] += 4.4 * lit * clip((T - w.appear[i]) / 1.5, 0, 1);
   }
 }
 
+// aurora: cortinas CURVAS en varias capas (5). Cada capa ondula de forma distinta (base, altura, profundidad) y tiene rayos verticales;
+// el mismo trazo sirve para el escenario inicial (un arco) y para el anillo de 360° del fondo.
+let ax = 0, ay = 0, az = 0;
+function aurPt(R0, phi, u, v, r, T) {
+  const bY = 380 + r * 140 + 280 * Math.sin(2 * phi + r * 1.9 + .35 * T) + 160 * Math.sin(5 * phi - r * 2.3 - .6 * T) + 70 * Math.sin(11 * phi + r + .9 * T);
+  const rays = .5 + .5 * Math.sin(u * 6.2832 * 29 + r * 4 + .8 * T);
+  const hgt = (640 + 150 * (r % 3)) * (.55 + .45 * (.5 + .5 * Math.sin(3 * phi + r * 2.1 - .5 * T))) * (.6 + .55 * rays);
+  const Rr = R0 + (r - 2) * 330 + 240 * Math.sin(3 * phi + .6 * T + r) + 110 * Math.sin(8 * phi - T);
+  ax = Rr * Math.sin(phi); az = Rr * Math.cos(phi); ay = bY + v * hgt;
+}
 function computeAur(w, T, t) {
   const bloom = sm((T - 10) / 6), gate = sm((T - 6) / 4), TWO = 2 * PI, caz = Math.atan2(cam.fx, cam.fz);   // caz: hacia dónde mira la cámara
-  // 1) MARIPOSA aleteando · 2) se comprime poco a poco en una masa pequeña · 3) explota de golpe y queda el ANILLO de aurora
-  const cp = sm((T - BF.comp0) / (BF.comp1 - BF.comp0)), kC = 1 - .94 * cp, spin = T > BF.comp0 ? .035 * (T - BF.comp0) * (T - BF.comp0) : 0;
-  const fAmp = .95 - .5 * cp, fPh = T * 4.6, cs = Math.cos(spin), ss = Math.sin(spin), flying = T < BF.expl + BF.explDur;
+  // 1) AURORA en cortinas curvas → 2) se va convirtiendo en MARIPOSA (la cámara le da una vuelta) → 3) se recoge en una ESFERA que pierde densidad → 4) EXPLOTA y queda el ANILLO
+  const mB = sm((T - BF.m0) / (BF.m1 - BF.m0)), mS = sm((T - BF.s0) / (BF.s1 - BF.s0)), spin = T > BF.s0 ? .03 * (T - BF.s0) * (T - BF.s0) : 0;
+  const fAmp = .95 * (1 - mS), fPh = T * 4.6, cs = Math.cos(spin), ss = Math.sin(spin), puls = 1 + .07 * Math.sin(T * 3);
   const ex = clip((T - BF.expl) / BF.explDur, 0, 1), mix = 1 - Math.pow(1 - ex, 4), settled = T > BF.expl + BF.explDur + .4;
-  const thr = T < BF.expl ? Math.max(.18, .5 * kC + .08) : 1;     // la mariposa es más ligera (menos partículas) y la masa comprimida aún menos
-  const par = settled ? 1 : (flying ? 0 : 1);                      // mariposa y explosión se actualizan en cada cuadro; el anillo cada dos (antes cada cuatro: se veía a saltos)
+  const thr = T >= BF.expl ? 1 : (1 - .5 * mB) * (1 - .88 * sm((T - BF.s0 - 2) / 8));     // la mariposa es más ligera y la esfera va perdiendo densidad poco a poco
+  const par = settled ? 1 : (T < BF.m0 ? 1 : 0);
   const arot = .045 * Math.max(0, T - BF.expl);                    // el anillo gira despacio alrededor del mundo: la aurora siempre está en movimiento
   for (let i = w.nA0; i < w.N; i++) {
     if (T < w.appear[i] || w.rk[i] > eff || w.rk[i] > thr) { w.LV[i] = 0; w.seen[i] = 0; continue; }
-    const u = w.U[i];
+    const u = w.U[i], v = w.V[i], r = w.grp[i];
     if (settled) {   // ya está en el anillo de fondo (360°): solo se calcula lo que queda frente a la cámara
       const d = Math.abs((((u * TWO + arot - caz) + PI) % TWO + TWO) % TWO - PI); if (d > 2.3) { w.LV[i] = 0; w.seen[i] = 0; continue; }
     }
     if (w.seen[i] && ((i + frameNo) & par)) continue; w.seen[i] = 1;
-    // mariposa: alas que aletean alrededor del eje del cuerpo; al comprimirse gira cada vez más rápido
-    const bx = w.BX[i] * kC, by = w.BY[i] * kC, bz = w.BZ[i] * kC;
-    // el aleteo viaja por el ala (la punta va un poco retrasada) y tiene un pequeño rebote: movimiento más fluido y orgánico
-    const fa = fAmp * (Math.sin(fPh - .0035 * Math.abs(bx) / kC) + .22 * Math.sin(2 * fPh - .007 * Math.abs(bx) / kC)) / 1.15, cf = Math.cos(fa), sf = Math.sin(fa);
-    let x0 = bx * cf, z0 = Math.abs(bx) * sf + bz;
-    if (spin) { const xr = x0 * cs + z0 * ss; z0 = -x0 * ss + z0 * cs; x0 = xr; }
-    let X = BF.cx + x0, Y = BF.cy + by, Z = BF.cz + z0;
-    if (mix > 0) {   // anillo de aurora alrededor del mundo (cortinas que ondulan, como antes)
-      const r = w.grp[i], v = w.V[i], hgt = 780 + 120 * (r % 3), y0 = 760 + r * 60;
-      const lx = (u * 2 - 1) * AUR_HW + 130 * Math.sin(u * 9 + .55 * T + r);
-      const lz = r * 90 + lx * lx / (AUR_HW * AUR_HW) * 380 + 320 * Math.sin(u * 5.5 + .8 * T + r * 1.7) + 120 * Math.sin(u * 13 - 1.3 * T);
-      const yy = y0 + v * hgt * (.7 + .3 * Math.sin(u * 7 + .9 * T + r)) + 110 * Math.sin(u * 4 + 1.0 * T) + 60 * Math.sin(u * 11 - 1.6 * T + r);
-      const phi = u * TWO + arot * mix, th = AUR_TH0 + clip((yy - 700) / 1000, 0, 1) * (AUR_TH1 - AUR_TH0), Rr = AUR_R + lz * 1.4, cth = Math.cos(th);
-      X += (Rr * cth * Math.sin(phi) - X) * mix; Y += (CEN_Y + Rr * Math.sin(th) - Y) * mix; Z += (Rr * cth * Math.cos(phi) - Z) * mix;
+    let X, Y, Z;
+    if (mB < 1) { aurPt(BF.cr, PI + (u - .5) * BF.span, u, v, r, T); X = ax; Y = ay; Z = az; }       // cortinas curvas (escenario inicial)
+    if (mB > 0) {   // mariposa: alas que aletean (la onda viaja por el ala) → esfera
+      const bx0 = w.BX[i], bx = bx0 + (w.SX[i] * puls - bx0) * mS, by = w.BY[i] + (w.SY[i] * puls - w.BY[i]) * mS, bz = w.BZ[i] + (w.SZ[i] * puls - w.BZ[i]) * mS;
+      const ab = Math.abs(bx0), fa = fAmp * (Math.sin(fPh - .0035 * ab) + .22 * Math.sin(2 * fPh - .007 * ab)) / 1.15, cf = Math.cos(fa), sf = Math.sin(fa);
+      let x0 = bx * cf, z0 = Math.abs(bx) * sf * (1 - mS) + bz;
+      if (spin) { const xr = x0 * cs + z0 * ss; z0 = -x0 * ss + z0 * cs; x0 = xr; }
+      const bX = BF.cx + x0, bY = BF.cy + by, bZ = BF.cz + z0;
+      if (mB < 1) { X += (bX - X) * mB; Y += (bY - Y) * mB; Z += (bZ - Z) * mB; } else { X = bX; Y = bY; Z = bZ; }
+    }
+    let patch = mB < 1 ? 1 - (1 - Math.pow(Math.sin(PI * u), .7)) * (1 - mB) : 1;   // los bordes del arco se desvanecen (sin cortes rectos)
+    if (mix > 0) {   // anillo de aurora alrededor del mundo
+      const phi = u * TWO + arot; aurPt(AUR_R, phi, u, v, r, T);
+      X += (ax - X) * mix; Y += (ay - Y) * mix; Z += (az - Z) * mix;
+      patch = 1 - mix * .5 * (.5 - .5 * Math.sin(2 * phi + .4 * T + r * 1.3));      // zonas más densas y más ralas que se desplazan: la aurora no es uniforme
     }
     w.X[i] = X; w.Y[i] = Y; w.Z[i] = Z; w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.2 + 4.3 * mix;
-    const bump = Math.exp(-Math.pow((u - (((T * .12 + w.grp[i] * .2) % 1.4) - .2)) / .08, 2)) * gate * (1 - w.V[i]);
-    finish(w, i, T, bloom * .8, bump, .75 + .25 * Math.sin(T * .9 + u * 12 + w.grp[i]));
+    const bump = Math.exp(-Math.pow((u - (((T * .12 + r * .2) % 1.4) - .2)) / .08, 2)) * gate * (1 - v);
+    finish(w, i, T, bloom * .8, bump, (.75 + .25 * Math.sin(T * .9 + u * 12 + r)) * patch);
   }
 }
 
@@ -389,10 +406,12 @@ function buildTour() {
   { const thn = Math.atan2(Math.cos(YM), Math.sin(YM)); L_FG = [Math.cos(thn + 1.0) * .95, .30, Math.sin(thn + 1.0) * .95]; }   // luz lateral respecto a la cámara: se ve una fase y cambia al rodearla
   // [t, tx, ty, tz, yaw, pitch, distancia en múltiplos de baseD]
   tour = [
-    // 1) AURORA: mariposa aleteando (cámara de frente, orbitando suave) → se comprime en una masa → explota y la cámara se retira al centro del anillo
-    [sA - 8, BF.cx, BF.cy, BF.cz, .35, -.05, 1.7], [sA, BF.cx, BF.cy, BF.cz, .35, -.05, 1.7], [sA + 9, BF.cx, BF.cy, BF.cz, -.05, -.02, 1.6],
-    [sA + BF.comp0 / SP, BF.cx, BF.cy, BF.cz, -.4, .03, 1.45], [sA + 20.5, BF.cx, BF.cy, BF.cz, .15, 0, 1.2], [sA + BF.expl / SP + .5, BF.cx, BF.cy, BF.cz, 0, -.03, 1.3],
-    [sA + 24.5, 0, 1050, -2400, .5, -.08, 1.9], [sA + 32, 0, 1050, -2800, -.4, -.10, 2.3], [sA + .9 * dA, 0, 1050, -2800, -.7, -.08, 2.0],
+    // 1) AURORA: cortinas curvas (de frente) → se convierten en mariposa y la cámara le da una vuelta completa → esfera que pierde densidad → explosión y anillo
+    [sA - 8, 0, 1000, -1900, .15, -.04, 3.3], [sA + 10.8, 0, 1000, -1900, 0, -.03, 3.1], [sA + 14.5, 0, 1000, -1900, -.2, 0, 2.8],
+    [sA + 17, 0, 1000, -1000, -.1, .02, 2.0], [sA + 21.5, BF.cx, BF.cy, BF.cz, 0, .03, 1.25],
+    [sA + 24.6, BF.cx, BF.cy, BF.cz, 1.57, .12, 1.2], [sA + 27.7, BF.cx, BF.cy, BF.cz, 3.14, .0, 1.15], [sA + 30.7, BF.cx, BF.cy, BF.cz, 4.71, .1, 1.2], [sA + 33.8, BF.cx, BF.cy, BF.cz, 6.28, .04, 1.25],
+    [sA + 38.5, BF.cx, BF.cy, BF.cz, 6.6, .05, 1.0], [sA + 43.8, BF.cx, BF.cy, BF.cz, 7.0, .02, 1.2], [sA + 45.2, BF.cx, BF.cy, BF.cz, 7.0, 0, 1.3],
+    [sA + 47.6, 0, 1050, -1900, 6.0, -.08, 1.9], [sA + 49.2, 0, 1050, -2500, 4.6, -.10, 2.1],
     // 2) LUNA: la aurora se va al fondo; la cámara gira alrededor de la luna con acercamientos y alejamientos (fases)
     [sM, MF[0], MF[1], MF[2], YM - 1.4, .06, 2.2], [sM + .3 * dM, MF[0], MF[1], MF[2], YM - .5, -.02, 1.5], [sM + .6 * dM, MF[0], MF[1], MF[2], YM + .4, .10, 1.95],
     [sM + .85 * dM, MF[0], MF[1], MF[2], YM + 1.4, .05, 1.55],
@@ -402,6 +421,7 @@ function buildTour() {
     // 4) FINAL: la cámara se aleja y da una vuelta de 360° mostrando rosa, luna y aurora flotando en el espacio
     [sF, 0, 700, 0, y0, -.20, fd], [sF + .42 * dF, 0, 700, 0, ymm, -.34, fd], [sF + .72 * dF, 0, 700, 0, ymm + 2.7, -.22, fd], [sE, 0, 700, 0, ymm + 5.5, -.20, fd], [sE + 60, 0, 700, 0, ymm + 5.5, -.20, fd]
   ].sort((a, b) => a[0] - b[0]);
+  tour.forEach(k => { if (k[0] >= sM - .01) k[4] += 2 * PI; });   // la vuelta completa de la mariposa deja la cámara en ~2π: de la luna en adelante se suma una vuelta para que no haya giro hacia atrás
 }
 let tour = [];
 const ch6 = [0, 0, 0, 0, 0, 0];
