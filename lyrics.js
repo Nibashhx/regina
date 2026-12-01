@@ -63,6 +63,11 @@ const LINE_STARTS = [];
 const BAR_START = 0.70, BAR = 2.31, LYRIC_SHIFT = 0;
 const LINE_BARS = [1, 1, 1, 1, 1, 1, 1, 1,   1, 1, 1, 2, 1, 1, 1];
 
+// ► ATAQUES DE LA VOZ medidos del audio (segundos del video). Cada frase se ancla al ataque real de la voz más cercano
+//   en lugar de repartirse por longitud: así las frases caen justo cuando se canta.  LYRIC_LEAD = cuánto antes aparece el texto.
+const LYRIC_LEAD = 0.10;
+const ONSETS = [0.20, 0.74, 1.34, 1.90, 2.19, 2.48, 2.73, 3.10, 3.24, 3.67, 3.99, 4.28, 4.46, 4.65, 4.92, 5.14, 5.40, 5.64, 6.09, 6.22, 6.29, 6.53, 6.69, 6.80, 7.10, 7.71, 7.92, 8.00, 8.24, 8.37, 8.53, 8.67, 8.79, 9.00, 9.11, 9.26, 9.40, 9.53, 9.69, 10.03, 10.28, 10.42, 10.52, 10.89, 11.16, 11.27, 11.42, 11.70, 11.98, 12.07, 12.33, 12.53, 12.89, 13.00, 13.20, 13.72, 14.06, 14.27, 14.44, 14.67, 14.87, 15.15, 15.23, 15.45, 15.74, 15.91, 16.02, 16.16, 16.34, 16.45, 16.58, 16.73, 16.98, 17.20, 17.48, 17.63, 17.78, 18.08, 18.22, 18.65, 18.92, 19.46, 19.81, 20.21, 20.65, 20.82, 20.93, 21.06, 21.26, 21.77, 22.12, 22.35, 22.49, 22.92, 23.27, 23.39, 23.53, 24.07, 24.68, 24.75, 25.00, 25.23, 25.60, 25.84, 26.19, 26.41, 26.75, 27.07, 27.47, 27.54, 27.76, 27.89, 28.12, 28.21, 28.69, 28.99, 29.07, 29.32, 29.61, 29.84, 30.17, 30.41, 30.53, 30.81, 31.00, 31.20, 31.37, 31.60, 31.71, 31.99, 32.15, 32.50, 32.79, 33.12, 33.33, 33.64, 34.18, 34.39, 34.46, 34.84, 35.12, 35.25, 35.45, 35.61, 35.96, 36.28, 36.77, 37.15, 37.73, 38.29, 38.82, 38.89, 39.40, 39.87];
+
 /* ---- AUDIO ---- */
 const SONG_FULL = 262.9;          // duración de assets/full.mp3 (segundos)
 const AUDIO_OFFSET = 39.0;        // la canción entra en su minuto 0:39
@@ -84,8 +89,18 @@ function _plan(en, es) {
   if (manual) {
     const sc = [];
     rows.forEach((r, i) => {
-      const s = manual[i], e = i + 1 < rows.length ? manual[i + 1] : Math.min(38, Math.max(LYRIC_TO, s + 2)), cl = r.ce.reduce((a, c) => a + c.length, 0); let a = s;
-      r.ce.forEach((c, j) => { sc.push({ t: sc.length ? +a.toFixed(2) : 0, en: c, es: r.cs[j] || c }); a += (e - s) * c.length / cl; });
+      const s = manual[i], e = i + 1 < rows.length ? manual[i + 1] : Math.min(38, Math.max(LYRIC_TO, s + 2));
+      // ataques de voz dentro de esta línea: cada frase se ancla a uno, según cuántas palabras lleva antes (alineación con el audio real)
+      const ons = ONSETS.filter(o => o >= s - .12 && o < e - .12), wc = r.ce.map(c => c.split(/\s+/).length), W = wc.reduce((x, y) => x + y, 0), K = ons.length;
+      let wi = 0, prev = sc.length ? sc[sc.length - 1].t : -1;
+      r.ce.forEach((c, j) => {
+        let tt;
+        if (j === 0) tt = (K && ons[0] - s < .45) ? ons[0] : s;
+        else if (K >= 3) tt = ons[Math.min(K - 1, Math.max(1, Math.round(wi * K / W)))];
+        else tt = s + (e - s) * wi / W;
+        tt = Math.max(prev + .25, tt - LYRIC_LEAD); prev = tt; wi += wc[j];
+        sc.push({ t: sc.length ? +tt.toFixed(2) : 0, en: c, es: r.cs[j] || c });
+      });
     });
     return sc;
   }
@@ -99,6 +114,17 @@ function _plan(en, es) {
   return scenes;
 }
 const _lyricScenes = _plan(_parse(LETRA_EN), _parse(LETRA_ES));
+
+// ► AJUSTES MANUALES opcionales (los genera sync.html):
+//   SCENE_STARTS = un tiempo por frase (modo "frases" de sync.html; tiene prioridad sobre todo lo demás).
+//   Desfase global: sync.html lo guarda en este navegador (regina.shift); pásalo a LYRIC_SHIFT cuando lo des por bueno.
+const SCENE_STARTS = [];
+(function () {
+  let o = SCENE_STARTS.length === _lyricScenes.length ? SCENE_STARTS : null, sh = 0;
+  try { if (!o) { const a = JSON.parse(localStorage.getItem('regina.sceneStarts') || 'null'); if (Array.isArray(a) && a.length === _lyricScenes.length) o = a; }
+        sh = parseFloat(localStorage.getItem('regina.shift') || '0') || 0; } catch (e) {}
+  _lyricScenes.forEach((s, i) => { if (o) s.t = i ? o[i] : 0; if (sh && i) s.t = +(s.t + sh).toFixed(2); });
+})();
 
 /* ---- ESCENAS 3D: se reparten en todo lo que queda de canción ---- */
 const _A = 28, _R = END - _A;

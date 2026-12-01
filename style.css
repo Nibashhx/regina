@@ -94,3 +94,4 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 #pauseOv.on{opacity:1;pointer-events:auto}
 #pauseOv .pbox{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*6)}
 #pauseOv .w98{flex:none;min-width:calc(var(--u)*60)}
+#restartBtn{position:absolute;z-index:8;top:calc(var(--safe-t) + 12px);left:calc(12px + var(--u)*17);flex:none;min-width:0;width:auto;padding:calc(var(--u)*2.5) calc(var(--u)*3)}

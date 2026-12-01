@@ -9,13 +9,13 @@ const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
 /* ---------- textos ---------- */
 const I18N = {
-  es: { ask: '¿Eres Regina?', yes: 'Sí', no: 'No', back: 'Volver', nope: 'Entonces bye', replay: 'Ver otra vez ↻', resume: 'Reanudar', paused: 'En pausa',
+  es: { ask: 'Eres Regina?', yes: 'Sí', no: 'No', back: 'Volver', nope: 'Entonces bye', replay: 'Ver otra vez ↻', resume: 'Reanudar', paused: 'En pausa', restart: 'Volver a empezar',
         noaudio: 'No se pudo reproducir assets/full.mp3 — se muestra sin música', hint: 'Ahora explora: arrastra para girar · pellizca para acercar · dos dedos para mover' },
-  en: { ask: 'Are you Regina?', yes: 'Yes', no: 'No', back: 'Back', nope: 'Then bye', replay: 'Watch again ↻', resume: 'Resume', paused: 'Paused',
+  en: { ask: 'Are you Regina?', yes: 'Yes', no: 'No', back: 'Back', nope: 'Then bye', replay: 'Watch again ↻', resume: 'Resume', paused: 'Paused', restart: 'Start over',
         noaudio: 'Could not play assets/full.mp3 — playing without music', hint: 'Now explore: drag to rotate · pinch to zoom · two fingers to move' }
 };
 let lang = 'es';
-try { lang = localStorage.getItem('lang') || ((navigator.language || 'es').startsWith('en') ? 'en' : 'es'); } catch (e) {}
+try { lang = localStorage.getItem('lang') || 'es'; } catch (e) {}   // español por defecto en todos los dispositivos (el botón ES/EN lo cambia y se recuerda)
 
 /* ---------- ventana Windows 98 (pixel art) ---------- */
 let US = 3;
@@ -31,7 +31,7 @@ function renderUI() {
   T($('#yesTx'), L.yes, US + 1, K); T($('#noTx'), L.no, US + 1, K);
   T($('#nopeText'), L.nope, US, C, Math.min(innerWidth * .9, 150 * US) - 14 * US, 'center'); T($('#backTx'), L.back, US + 1, K);
   $('#replay').textContent = L.replay; $('#hint').textContent = L.hint; document.documentElement.lang = lang;
-  PXI.icon($('#pauseIco'), 'pause', Math.max(2, US - 1), K); T($('#resumeTx'), L.resume, US + 1, K); T($('#pausedTx'), L.paused, US + 1, C);
+  PXI.icon($('#pauseIco'), 'pause', Math.max(2, US - 1), K); PXI.icon($('#restartIco'), 'restart', Math.max(2, US - 1), K); T($('#resumeTx'), L.resume, US + 1, K); T($('#restart2Tx'), L.restart, US + 1, K); T($('#pausedTx'), L.paused, US + 1, C);
 }
 
 const screens = { ask: $('#ask'), nope: $('#nope'), show: $('#show') };
@@ -137,7 +137,8 @@ function setPaused(p) {
     if (!NOSOUND && fullOK) { if (ac && ac.state === 'suspended') ac.resume(); full.play().catch(() => {}); }
   }
 }
-PXI.wire($('#pauseBtn'), 'tick'); PXI.wire($('#resumeBtn'), 'tick');
+PXI.wire($('#pauseBtn'), 'tick'); PXI.wire($('#resumeBtn'), 'tick'); PXI.wire($('#restartBtn'), 'tick'); PXI.wire($('#restart2'), 'tick');
+$('#restartBtn').addEventListener('click', () => start(0)); $('#restart2').addEventListener('click', () => start(0));   // volver a empezar: reinicia video, audio y animación
 $('#pauseBtn').addEventListener('click', () => setPaused(true));
 $('#resumeBtn').addEventListener('click', () => setPaused(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });

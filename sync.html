@@ -29,7 +29,7 @@
 <body>
 <h1>Sincronizar la letra con la canción</h1>
 <ol>
-  <li>Pulsa <b>Empezar</b>: suena la canción desde su 0:39.</li>
+  <li>Elige <b>Modo</b>: <i>Líneas</i> (15 marcas, rápido) o <i>Frases</i> (una marca por frase que ves en el video: lo más preciso). Pulsa <b>Empezar</b>: suena la canción desde su 0:39.</li>
   <li>Cada vez que <b>empiece a cantarse</b> la línea que se muestra abajo, pulsa <b>MARCAR</b> (o la barra espaciadora / Enter).</li>
   <li>Si te equivocas, <b>Deshacer</b> (o Retroceso). Al terminar, <b>Probar</b> guarda los tiempos en este navegador y abre el video.</li>
   <li>Cuando te guste, <b>Copiar</b> y pega el resultado en <code>lyrics.js</code> en lugar de <code>const LINE_STARTS = [];</code>.</li>
@@ -37,6 +37,7 @@
 
 <div class="row">
   <button class="go" id="start">Empezar</button>
+  <label>Modo <select id="mode"><option value="lines">Líneas</option><option value="scenes">Frases</option></select></label>
   <label>Velocidad
     <select id="rate"><option value="1">normal</option><option value="0.8" selected>lenta (0.8×)</option><option value="0.65">más lenta (0.65×)</option></select>
   </label>
@@ -56,6 +57,7 @@
   <button id="reset">Reiniciar</button>
   <button id="test" disabled>Probar</button>
   <button id="copy" disabled>Copiar</button>
+  <label>Desfase global (s) <input id="shift" type="number" step="0.05" value="0" style="width:5.5em"></label><button id="saveShift">Guardar desfase</button>
   <span id="msg" class="ok"></span>
 </div>
 <textarea id="out" readonly placeholder="Aquí aparecerá: const LINE_STARTS = [ ... ];"></textarea>
@@ -64,7 +66,7 @@
 <script src="lyrics.js"></script>
 <script>
 const $ = s => document.querySelector(s);
-const OFF = AUDIO_OFFSET, lines = _parse(LETRA_EN), a = $('#a');
+const OFF = AUDIO_OFFSET, a = $("#a"); const lineTexts = () => $("#mode").value === "scenes" ? SHOW.lyric.scenes.map(s => ({ text: s.en })) : _parse(LETRA_EN); let lines = lineTexts();
 let times = [], playing = false;
 
 function render() {
@@ -74,7 +76,7 @@ function render() {
   $('#now').innerHTML = !playing && !times.length ? 'Pulsa «Empezar».' : times.length >= lines.length ? '<b>¡Listo!</b> Pulsa «Probar» o «Copiar».'
     : 'Marca cuando empiece a cantarse la línea ' + (times.length + 1) + ' de ' + lines.length + ':<br><b></b>';
   if ($('#now b')) $('#now b').textContent = lines[times.length] ? lines[times.length].text : '';
-  const out = 'const LINE_STARTS = [' + times.map(t => t.toFixed(2)).join(', ') + '];';
+  const out = ($('#mode').value === 'scenes' ? 'const SCENE_STARTS = [' : 'const LINE_STARTS = [') + times.map(t => t.toFixed(2)).join(', ') + '];';
   $('#out').value = times.length ? out : '';
   $('#copy').disabled = $('#test').disabled = times.length < lines.length;
   $('#mark').disabled = !playing || times.length >= lines.length;
@@ -92,9 +94,11 @@ $('#mark').onclick = mark;
 $('#undo').onclick = () => { times.pop(); if (!playing && times.length < lines.length) { /* sigue en pausa: reanuda desde la última marca */ const t = times.length ? times[times.length - 1] : 0; a.currentTime = OFF + t; a.playbackRate = +$('#rate').value; a.play(); playing = true; } render(); };
 $('#reset').onclick = () => { times = []; a.pause(); playing = false; render(); };
 $('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#out').value); $('#msg').textContent = 'Copiado ✔'; } catch (e) { $('#out').select(); $('#msg').textContent = 'Selecciona y copia (Ctrl+C)'; } };
-$('#test').onclick = () => { localStorage.setItem('regina.lineStarts', JSON.stringify(times)); $('#msg').textContent = 'Guardado ✔ abriendo el video…'; setTimeout(() => location.href = 'index.html', 500); };
+$('#test').onclick = () => { localStorage.setItem($('#mode').value === 'scenes' ? 'regina.sceneStarts' : 'regina.lineStarts', JSON.stringify(times)); $('#msg').textContent = 'Guardado ✔ abriendo el video…'; setTimeout(() => location.href = 'index.html', 500); };
+$('#shift').value = localStorage.getItem('regina.shift') || 0; $('#saveShift').onclick = () => { localStorage.setItem('regina.shift', $('#shift').value || 0); $('#msg').textContent = 'Desfase guardado ✔ (positivo = el texto aparece más tarde)'; };
 addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); mark(); } else if (e.code === 'Backspace') { e.preventDefault(); $('#undo').click(); } });
 setInterval(() => { $('#t').textContent = now().toFixed(2) + ' s'; }, 50);
+$('#mode').onchange = () => { a.pause(); playing = false; times = []; lines = lineTexts(); render(); };
 render();
 </script>
 </body>
