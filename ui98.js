@@ -34,7 +34,7 @@ ROWS['¿'] = ROWS['?'].slice().reverse();
 const ACC = { 'Á': 'A', 'É': 'E', 'Í': 'I', 'Ó': 'O', 'Ú': 'U' };
 
 function layout(str, scale, maxW) {
-  const words = str.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').toUpperCase().split(' '), adv = 6, lines = []; let cur = '';
+  const words = str.replace(/[—–]/g, '-').replace(/…/g, '...').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').toUpperCase().split(' '), adv = 6, lines = []; let cur = '';
   const w = s => s.length * adv * scale;
   for (const word of words) { const t = cur ? cur + ' ' + word : word; if (maxW && w(t) > maxW && cur) { lines.push(cur); cur = word; } else cur = t; }
   lines.push(cur); return lines;

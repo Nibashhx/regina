@@ -374,7 +374,7 @@ function finish(w, i, T, bloom, bump, mul) {
 let prevM = [0, 0, 0];
 function computeMoon(w, T, t) {
   const bloom = sm((T - 9) / 6), spin = .05 * T, gate = sm((T - 8) / 4), wpb = (T * .2) % 1.6 - .3, cSp = Math.cos(spin), sSp = Math.sin(spin);
-  const mpar = ((t - cfg.tRose) > 7 || (T > 15 && t < cfg.tRose)) ? 3 : 1;   // ya formada (en escena o al fondo): se recalcula 1 de cada 4 cuadros
+  const mpar = (t - cfg.tRose) > 6 ? 3 : 1;   // solo en el fondo (se acompaña la órbita) se recalcula 1 de cada 4 cuadros
   // la luna ORBITA la flor: su azimut avanza con el tiempo (y sube y baja un poco, órbita inclinada) y su luz se recalcula para ver siempre una fase
   const phiM = MOON_PHI + MOON_W * Math.max(0, t - cfg.tRose), thM = MOON_TH + .14 * Math.sin(phiM - MOON_PHI), MBt = sph(phiM, thM, RS);
   const mdx = MBt[0] - prevM[0], mdy = MBt[1] - prevM[1], mdz = MBt[2] - prevM[2]; prevM = MBt;
@@ -384,7 +384,7 @@ function computeMoon(w, T, t) {
     if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; } if (w.seen[i] && ((i + frameNo) & mpar)) { if (mpar === 3 && t >= cfg.tRose) { w.PX[i] += mdx; w.PY[i] += mdy; w.PZ[i] += mdz; } continue; } w.seen[i] = 1;
     const lon = w.U[i] + spin, cl = w.CL[i], nx = cl * (w.CU[i] * cSp - w.SU[i] * sSp), ny = w.SL[i], nz = cl * (w.SU[i] * cSp + w.CU[i] * sSp);   // senos/cosenos precalculados (la luna es lo más caro del paseo)
     // escenario → fondo del cielo (a partir de que empieza la rosa), con barrido de abajo hacia arriba
-    const b = sm(clip((t - cfg.tRose - 1.6 * (.5 + .5 * ny)) / 4.5, 0, 1)), R = (MRF + (MRB - MRF) * b) * w.sh[i];
+    const b = sm(clip((t - cfg.tRose - 1.1 * (.5 + .5 * ny)) / 3, 0, 1)), R = (MRF + (MRB - MRF) * b) * w.sh[i];
     w.X[i] = MF[0] + (MBt[0] - MF[0]) * b + R * nx; w.Y[i] = MF[1] + (MBt[1] - MF[1]) * b + R * ny; w.Z[i] = MF[2] + (MBt[2] - MF[2]) * b + R * nz;
     w.TX[i] = -nz; w.TY[i] = 0; w.TZ[i] = nx; w.tinit[i] = 1; w.gs[i] = 1.2 + 1.2 * (MRB / MRF - 1) * b;
     const lx = L_FG[0] + (blx - L_FG[0]) * b, ly = L_FG[1] + (bly - L_FG[1]) * b, lz = L_FG[2] + (blz - L_FG[2]) * b;
@@ -422,8 +422,9 @@ function computeAur(w, T, t) {
   const tp = T * .85;                // el anillo se mueve un 15 % más lento
   const thrB = (.62 - .36 * mB + .04 * mS) * (1 - .8 * sm((T - BF.s0 - 1) / 8));     // cortinas con menos partículas, mariposa ligera y delicada, esfera cada vez más rala
   const th_ = BFLY.tilt * (1 - mS), tc = Math.cos(th_), ts = Math.sin(th_), bOx = (BFLY.ax - BFLY.cx) * BFLY.s * (1 - mS), bOy = -(BFLY.ay - BFLY.cy) * BFLY.s * (1 - mS);
-  const thr = T >= BF.expl ? thrB + (1 - thrB) * sm(ex) : thrB;             // al expandirse van apareciendo poco a poco (sin saltos)
-  const par = settled ? 1 : (T < BF.m1 + .5 ? 1 : (emaMs > 20 ? 1 : 0));   // si el equipo va justo, la mariposa y la expansión se actualizan a mitad de frecuencia
+  const hv = sm((T - 49.5) / 2) * (1 - sm((T - 56.5) / 1.8)), thrH = thrB * (1 - .6 * hv);    // mientras está el corazón, la esfera se aclara para dejarlo ver
+  const thr = T >= BF.expl ? thrH + (1 - thrH) * sm(ex) : thrH;             // al expandirse van apareciendo poco a poco (sin saltos)
+  const par = settled ? 1 : (T < BF.m0 ? 1 : 0);   // mariposa, esfera y expansión en cada cuadro: sin temblor en las formas
   const arot = .038 * Math.max(0, T - BF.expl);                    // el anillo gira despacio alrededor del mundo: la aurora siempre está en movimiento
   const flash = T >= BF.expl ? Math.exp(-(T - BF.expl) * 1.0) : 0;
   for (let i = w.nA0; i < w.N; i++) {
@@ -432,8 +433,8 @@ function computeAur(w, T, t) {
       const d = w.p1[i] * .159155, kIn = smr(clip((T - 48.8 - d * 1.8) / 3, 0, 1)), kOut = smr(clip((T - 56.6 - d * .6) / 2.2, 0, 1)), vis = sm(clip((T - 48.8 - d * 1.8) / 1.6, 0, 1)) * (1 - kOut);
       if (vis < .01) { w.LV[i] = 0; continue; }
       const a = w.U[i] * TWO, hh = w.V[i] < .5 ? 1 : Math.sqrt((w.V[i] - .5) * 2), hs = Math.sin(a), hx = 16 * hs * hs * hs * hh, hy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * hh;
-      const sc = BF.heartR / 17 * (1 + .06 * Math.sin(T * 5)) * (1 + 1.5 * kOut);
-      const tx = BF.cx + hx * sc * .84, ty = BF.cy + hy * sc + 10, tz = BF.cz - hx * sc * .5;
+      const sc = Math.min(BF.heartR, 300 * kS * .55) / 17 * (1 + .05 * Math.sin(T * 5)) * (1 - .75 * kOut);      // nunca más grande que la esfera; al final se recoge hacia el centro
+      const hyr = hy < -4 ? -4 + (hy + 4) * .68 : hy, tx = BF.cx + hx * sc * .9, ty = BF.cy + hyr * sc + 4, tz = BF.cz - hx * sc * .53;   // punta inferior redondeada
       const turn = (1 - kIn) * 2.2, ct0 = Math.cos(turn), st0 = Math.sin(turn), ox = w.SX[i] * kS * .8, oz = w.SZ[i] * kS * .8;   // origen: la superficie de la esfera, entrando en remolino
       const X0 = BF.cx + ox * ct0 - oz * st0, Z0 = BF.cz + ox * st0 + oz * ct0, Y0 = BF.cy + w.SY[i] * kS * .8;
       w.X[i] = w.PX[i] = X0 + (tx - X0) * kIn; w.Y[i] = w.PY[i] = Y0 + (ty - Y0) * kIn; w.Z[i] = w.PZ[i] = Z0 + (tz - Z0) * kIn;
@@ -564,7 +565,7 @@ function render(t, dt) {
   frameNo++; const w = W; if (!w || CW < 2 || CH < 2) return; eff += (quality * capFrac - eff) * .04;   // cambia muy despacio: las partículas no entran y salen de golpe (sin parpadeo)
   if (atlasFull) resetAtlas();
   // velocidades: aurora 1.3×, luna 1.56× (+20 %), rosa 1.365× (+5 %)
-  const Tr = (t - cfg.tRose) * cfg.roseSpeed * SP * 1.05, Tm = (t - cfg.tMoon) * SP * 1.2 * 1.4, Ta = (t - cfg.tAur) * SP;
+  const Tr = (t - cfg.tRose) * cfg.roseSpeed * SP * 1.05, Tm = (t - cfg.tMoon) * SP * 1.2 * 1.4 * 1.2, Ta = (t - cfg.tAur) * SP;
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, CW, CH);
   camAt(t);
   if (Ta >= 0) computeAur(w, Ta, t); if (Tm >= 0) computeMoon(w, Tm, t); if (Tr >= 0) computeRose(w, Tr);
@@ -612,7 +613,7 @@ function render(t, dt) {
   for (let j = 0; j < n; j++) { const b = Math.min(NB - 1, (bCz[j] * .3) | 0); bBk[j] = b; cnt[b + 1]++; }
   for (let b = 1; b <= NB; b++) cnt[b] += cnt[b - 1];
   for (let j = 0; j < n; j++) order[cnt[bBk[j]]++] = j;
-  let budget = 48, rotated = false;      // pocos sprites nuevos por cuadro (el resto ya está precalentado): sin tirones
+  let budget = innerWidth < 600 ? 24 : 48, rotated = false;      // pocos sprites nuevos por cuadro (el resto ya está precalentado): sin tirones
   for (let o = n - 1; o >= 0; o--) { const j = order[o], key = bKey[j], sx = bX[j], sy = bY[j];
     if (key < 0) { if (rotated) { ctx.setTransform(1, 0, 0, 1, 0, 0); rotated = false; } ctx.fillStyle = RGBS[-key - 1]; const r = Math.max(1, bS[j]); ctx.fillRect(sx - r / 2, sy - r / 2, r, r); continue; }
     let si = lookup[key]; if (si < 0 && budget > 0) { budget--; si = makeGlyph(key); }

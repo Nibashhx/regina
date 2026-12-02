@@ -102,6 +102,9 @@ window.Subs = (() => {
     if (plain) SUB_REPEAT.forEach(([n, s]) => { if (lines[n - 1]) out.push({ s, text: lines[n - 1] }); });
     // pasa a tiempo del video (t = canción − AUDIO_OFFSET), con el mismo adelanto y desfase que la primera parte
     let shift = LYRIC_SHIFT; try { shift += parseFloat(localStorage.getItem('regina.shift') || '0') || 0; } catch (e) {}
+    // tiempos marcados con sync.html (modo «Subtítulos») en este navegador: tienen prioridad
+    try { const a = JSON.parse(localStorage.getItem('regina.subStarts') || 'null'), ln = src.split('\n').map(s => s.trim()).filter(Boolean);
+      if (Array.isArray(a) && a.length === ln.length && a.length) { const first = a[0] + AUDIO_OFFSET; return out.filter(o => o.s < first - 1 && ln.includes(o.text)).map(o => ({ t: o.s - AUDIO_OFFSET - LYRIC_LEAD + shift, text: o.text })).concat(ln.map((x, i) => ({ t: a[i] - LYRIC_LEAD + shift, text: x === '-' ? '' : x }))).sort((p, q) => p.t - q.t); } } catch (e) {}
     return out.map(o => ({ t: o.s - AUDIO_OFFSET - LYRIC_LEAD + shift, text: o.text === '-' ? '' : o.text })).sort((a, b) => a.t - b.t);
   }
   const list = { en: parse(LETRA2_EN), es: parse(LETRA2_ES) };
@@ -117,5 +120,5 @@ window.Subs = (() => {
     el.textContent = '';
     if (text) window.UI98.text(el, text, u, window.UI98.CREAM, innerWidth * .92, 'center');
   }
-  return { update, has };
+  return { update, has, reset() { shown = null; }, lines: LETRA2_EN.split('\n').map(s => s.trim()).filter(Boolean) };
 })();

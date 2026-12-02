@@ -89,11 +89,12 @@ canvas.addEventListener('wheel', e => { if (!free()) return; e.preventDefault();
 /* ---------- audio y reloj ----------
    Un solo audio, continuo y sin cortes: assets/full.mp3 empieza en su minuto 0:39 (con fade de entrada)
    y suena hasta el final (con fade de salida). El tiempo del video es  t = tiempo de la canción − 39 s. */
-const full = $('#full'), AU = SHOW.audio, OFF = AU.offset;
+let full = $('#full'); const AU = SHOW.audio, OFF = AU.offset;
 let fullOK = true, ended = false, ac = null, gainNode = null;
 const noticeEl = $('#notice');
 function notice(msg) { noticeEl.textContent = msg; noticeEl.classList.add('on'); setTimeout(() => noticeEl.classList.remove('on'), 4500); }
-full.addEventListener('error', () => { fullOK = false; notice(I18N[lang].noaudio); });
+function audioError() { fullOK = false; notice(I18N[lang].noaudio); }
+full.addEventListener('error', audioError);
 let last = 0, running = false, hinted = false, lycOn = true, warmDone = false;
 const qs = new URLSearchParams(location.search), FREEZE = qs.has('freeze'), NOSOUND = qs.has('t');   // ?t=88&freeze=1 → imagen fija sin sonido (para revisar una escena)
 
@@ -105,6 +106,34 @@ function setupAudio() {      // WebAudio para los fades (también funciona en iP
 }
 function setVol(v) { if (ac) gainNode.gain.value = v; else full.volume = cl(v); }
 const fadeVol = tt => cl(tt / AU.fadeIn) * cl((SHOW.end - tt) / AU.fadeOut);      // fade de entrada y de salida
+
+/* Al volver de otra app o de la pantalla apagada, el celular puede dejar el audio mudo y vaciar los lienzos:
+   los textos/animación se redibujan al volver, y el audio se rehace al pulsar «Reanudar» (hace falta un toque). */
+let wasHidden = false, redraw = false;
+function reviveAudio() {
+  try { if (ac) ac.close(); } catch (e) {}
+  ac = null; gainNode = null;
+  const old = full, n = old.cloneNode(true); old.pause(); old.removeAttribute('src'); old.load(); old.replaceWith(n); full = n; fullOK = true;
+  n.addEventListener('error', audioError); n.load();
+}
+function restoreVisuals() {
+  setUnit(); renderUI(); Subs.reset();
+  if (Engine.ready && innerWidth > 50 && innerHeight > 50) { layout(); Engine.refresh(); lycFix(); }
+}
+function onBack() { if (document.hidden || !redraw) return; redraw = false; setTimeout(restoreVisuals, 120); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { wasHidden = redraw = true; } else onBack(); });
+addEventListener('pagehide', () => { wasHidden = redraw = true; });
+addEventListener('pageshow', onBack); addEventListener('focus', onBack);
+canvas.addEventListener('contextrestored', restoreVisuals); lyc.addEventListener('contextrestored', restoreVisuals);
+// reproduce desde el segundo t del video (si el audio se rehízo, salta en cuanto cargue)
+function playAt(at) {
+  if (wasHidden) { wasHidden = false; reviveAudio(); }
+  setupAudio(); if (ac && ac.state !== 'running') ac.resume();
+  setVol(fadeVol(at));
+  const el = full, seek = () => { try { el.currentTime = OFF + at; } catch (e) {} };
+  if (el.readyState >= 1) seek(); else el.addEventListener('loadedmetadata', seek, { once: true });
+  el.play().catch(() => { notice(I18N[lang].noaudio); });
+}
 
 function start(from = 0) {
   $('#show').classList.add('instant');      // la pantalla de la letra aparece al instante: la única transición es la estrella
@@ -118,10 +147,7 @@ function start(from = 0) {
   canvas.style.opacity = from >= LY.wipe ? 1 : 0;
   full.pause();
   if (!NOSOUND && fullOK) {
-    setupAudio(); if (ac && ac.state === 'suspended') ac.resume();
-    setVol(fadeVol(from));
-    try { full.currentTime = OFF + from; } catch (e) {}
-    full.play().catch(() => { fullOK = false; notice(I18N[lang].noaudio); });
+    playAt(from);
   }
   last = performance.now(); if (!running) { running = true; requestAnimationFrame(frame); }
 }
@@ -139,7 +165,7 @@ function setPaused(p) {
     last = performance.now();                                       // sin salto de tiempo al reanudar
     // al volver de otra app el navegador puede haber vaciado/redimensionado los lienzos: se rehacen (si no, todo quedaba en negro)
     if (Engine.ready && innerWidth > 50 && innerHeight > 50) { layout(); Engine.refresh(); warmDone = false; lycFix(); }
-    if (!NOSOUND && fullOK && !ended) { if (ac && ac.state === 'suspended') ac.resume(); full.play().catch(() => {}); }
+    if (!NOSOUND && !ended) playAt(t);
   }
 }
 PXI.wire($('#pauseBtn'), 'tick'); PXI.wire($('#resumeBtn'), 'tick'); PXI.wire($('#restartBtn'), 'tick'); PXI.wire($('#restart2'), 'tick');
@@ -159,7 +185,8 @@ function frame(now) {
     if (!ended) {
       if (!NOSOUND && fullOK) {
         // el reloj sigue al audio (sincronía)
-        if (!full.paused && full.readyState > 2) { const ta = full.currentTime - OFF, diff = ta - t; if (Math.abs(diff) > .3) t = ta; else t += diff * .06; }   // corrige poco a poco: sin saltos en la animación
+        if (!full.paused && full.readyState > 2) { const ta = full.currentTime - OFF - (ac ? ac.outputLatency || 0 : 0), diff = ta - t;   // se descuenta el retraso de salida (p. ej. audífonos Bluetooth)
+          if (Math.abs(diff) < 6) { if (Math.abs(diff) > .35) t = ta; else if (Math.abs(diff) > .06) t += diff * .015; } }   // margen muerto: el reloj del audio avanza a saltos y no debe sacudir la animación
         setVol(fadeVol(t));
       }
       if (t >= SHOW.end) { ended = true; full.pause(); $('#endwrap').classList.add('on'); const w = $('#endwin'); w.style.animation = 'none'; void w.offsetWidth; w.style.animation = ''; }
