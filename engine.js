@@ -54,7 +54,7 @@ const RS = 5200, CEN_Y = 500;                                  // esfera celeste
 const sph = (phi, th, R) => [R * Math.cos(th) * Math.sin(phi), CEN_Y + R * Math.sin(th), R * Math.cos(th) * Math.cos(phi)];
 // Cada pieza tiene un ESCENARIO (donde se genera y se muestra de cerca) y un FONDO (donde se queda flotando)
 const AF = [0, 1050, -2800], AUR_HW = 700;                     // aurora: escenario en -z (ancho ±700: cabe entera en cuadro)
-const BF = { cx: 0, cy: 1000, cz: -300, cr: 1900, span: .85, m0: 21, m1: 28, s0: 44, s1: 50, expl: 58, explDur: 2.6, K: 135, heartR: 130 };   // aurora inicial (arco de radio cr) → mariposa (m0..m1) → esfera (s0..s1) → explosión (expl); tiempos locales de la aurora
+const BF = { cx: 0, cy: 1000, cz: -300, cr: 1900, span: .85, m0: 21, m1: 28, s0: 44, s1: 50, expl: 58, explDur: 3.4, explDelay: 1.1, K: 135, heartR: 52 };   // aurora inicial (arco de radio cr) → mariposa (m0..m1) → esfera (s0..s1) → explosión (expl); tiempos locales de la aurora
 const SP = 1.3;                                                   // velocidad base del paseo 3D (+30 %)
 const MOON_W = .075;                                            // velocidad a la que la luna orbita la flor (rad/s)
 const AUR_R = 4300, AUR_TH0 = 0, AUR_TH1 = .46;              // aurora al fondo: ANILLO de 360° alrededor de la rosa (la rosa es el centro)
@@ -197,7 +197,7 @@ function build(density) {
     rows.push([AUR, r, u, v, tok, size, aurPal[r], .9 + 3.6 * Math.pow(1 - v, 1.5) + rand() * .6, .5 + 10 * (u * .7 + .3 * rand())]); }
 
   // --- CORAZÓN rojo (poco denso) que aparece un momento en el centro de la esfera ---
-  for (let k = 0; k < 560; k++) rows.push([AUR, 10, rand(), rand(), choice(SYM_IDS), choice([1, 1, 2]), choice([PAL_OUTER, PAL_OUTER, PAL_MIDDLE]), 2.4 + rand() * .8, .5]);
+  for (let k = 0; k < 380; k++) rows.push([AUR, 10, rand(), rand(), choice(SYM_IDS), choice([1, 1, 2]), choice([PAL_OUTER, PAL_OUTER, PAL_MIDDLE]), 2.4 + rand() * .8, .5]);
   const N = rows.length, w = { N, nR, nM0: nR, nM1: nM_end, nA0: nM_end, nCenter: nC };
   const f32 = () => new Float32Array(N);
   w.kind = new Uint8Array(N); w.grp = new Int16Array(N); w.tok = new Uint8Array(N); w.size = new Uint8Array(N); w.pal = new Uint8Array(N);
@@ -359,22 +359,21 @@ function computeAur(w, T, t) {
   const mB = sm((T - BF.m0) / (BF.m1 - BF.m0)), mS = sm((T - BF.s0) / (BF.s1 - BF.s0)), spin = T > BF.s0 ? .03 * (T - BF.s0) * (T - BF.s0) : 0;
   const kS = 1 - .8 * sm((T - BF.s1) / (BF.expl - BF.s1));                       // la esfera se hace cada vez más pequeña
   const fAmp = .95 * (1 - mS), fPh = T * 4.6, cs = Math.cos(spin), ss = Math.sin(spin), puls = (1 + .07 * Math.sin(T * 3)) * kS;
-  const ex = clip((T - BF.expl) / BF.explDur, 0, 1), mix = 1 - Math.pow(1 - ex, 3), settled = T > BF.expl + BF.explDur + .4;
-  const twist = 3.2 * (1 - mix) * mix * (1 - mix * .3);                           // la expansión es una espiral suave (0 al empezar y al terminar)
-  const ct = Math.cos(twist), st = Math.sin(twist), tp = T * .85;                // el anillo se mueve un 15 % más lento
+  const ex = clip((T - BF.expl) / BF.explDur, 0, 1), mix = ex, settled = T > BF.expl + BF.explDur + .4;
+  const tp = T * .85;                // el anillo se mueve un 15 % más lento
   const thrB = (.62 - .32 * mB) * (1 - .8 * sm((T - BF.s0 - 1) / 8));             // curtinas con menos partículas, mariposa más ligera, esfera cada vez más rala
-  const thr = T >= BF.expl ? thrB + (1 - thrB) * sm(ex * 1.6) : thrB;             // al expandirse van apareciendo poco a poco (sin saltos)
-  const par = settled ? 1 : (T < BF.m1 + .5 ? 1 : 0);
+  const thr = T >= BF.expl ? thrB + (1 - thrB) * sm(ex) : thrB;             // al expandirse van apareciendo poco a poco (sin saltos)
+  const par = settled ? 1 : (T < BF.m1 + .5 ? 1 : (emaMs > 20 ? 1 : 0));   // si el equipo va justo, la mariposa y la expansión se actualizan a mitad de frecuencia
   const arot = .038 * Math.max(0, T - BF.expl);                    // el anillo gira despacio alrededor del mundo: la aurora siempre está en movimiento
   const heartA = sm((T - 50) / 2) * (1 - sm((T - 56) / 1.8));
-  const flash = T >= BF.expl ? Math.exp(-(T - BF.expl) * 1.6) : 0;
+  const flash = T >= BF.expl ? Math.exp(-(T - BF.expl) * 1.0) : 0;
   for (let i = w.nA0; i < w.N; i++) {
     if (w.grp[i] >= 10) {   // corazón rojo en el centro de la esfera: aparece un momento (poco denso), late y se desvanece antes de la expansión
       if (heartA < .02 || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; }
       const a = w.U[i] * TWO, ring = w.V[i] < .5, hh = ring ? 1 : Math.sqrt((w.V[i] - .5) * 2), hx = 16 * Math.pow(Math.sin(a), 3) * hh, hy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * hh;
       const sc = BF.heartR / 17 * (1 + .07 * Math.sin(T * 7)) * (.6 + .4 * heartA);
       w.X[i] = BF.cx + hx * sc * .84; w.Z[i] = BF.cz - hx * sc * .5; w.Y[i] = BF.cy + hy * sc + 10;
-      w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.0;
+      w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 1.5;
       finish(w, i, T, 0, 0, heartA); continue;
     }
     if (T < w.appear[i] || w.rk[i] > eff || w.rk[i] > thr) { w.LV[i] = 0; w.seen[i] = 0; continue; }
@@ -394,16 +393,17 @@ function computeAur(w, T, t) {
       if (mB < 1) { X += (bX - X) * mB; Y += (bY - Y) * mB; Z += (bZ - Z) * mB; } else { X = bX; Y = bY; Z = bZ; }
     }
     let patch = mB < 1 ? 1 - (1 - Math.pow(Math.sin(PI * u), .7)) * (1 - mB) : 1;   // los bordes del arco se desvanecen (sin cortes rectos)
+    const m = mix > 0 ? smr(clip((T - BF.expl - w.p1[i] * .159155 * BF.explDelay) / (BF.explDur - BF.explDelay), 0, 1)) : 0, tw = 3.2 * (1 - m) * m * (1 - .3 * m), ct = Math.cos(tw), st = Math.sin(tw);   // cada partícula sale con su propio retraso (frente de onda) y se frena suavemente al llegar
     if (mix > 0) {   // expansión en espiral hacia el anillo de aurora alrededor del mundo
       const phi = u * TWO + arot; aurPt(AUR_R, phi, u, v, r, tp, true, w.WP[i] * 560);
       let ex0 = X - BF.cx, ez0 = Z - BF.cz, tx = ax - BF.cx, tz = az - BF.cz;
-      X = BF.cx + (ex0 + (tx - ex0) * mix) * ct - (ez0 + (tz - ez0) * mix) * st;       // giro alrededor del eje vertical que se deshace al llegar
-      Z = BF.cz + (ex0 + (tx - ex0) * mix) * st + (ez0 + (tz - ez0) * mix) * ct;
-      Y += (ay - Y) * mix;
-      patch = 1 - mix * .5 * (.5 - .5 * Math.sin(2 * phi + .4 * tp + r * 1.3));      // zonas más densas y más ralas que se desplazan: la aurora no es uniforme
+      X = BF.cx + (ex0 + (tx - ex0) * m) * ct - (ez0 + (tz - ez0) * m) * st;       // giro alrededor del eje vertical que se deshace al llegar
+      Z = BF.cz + (ex0 + (tx - ex0) * m) * st + (ez0 + (tz - ez0) * m) * ct;
+      Y += (ay - Y) * m;
+      patch = 1 - m * .5 * (.5 - .5 * Math.sin(2 * phi + .4 * tp + r * 1.3));      // zonas más densas y más ralas que se desplazan: la aurora no es uniforme
     }
-    w.X[i] = X; w.Y[i] = Y; w.Z[i] = Z; w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.2 - .7 * mB * (1 - mix) + 4.3 * mix;
-    const bump = Math.exp(-Math.pow((u - (((tp * .12 + r * .2) % 1.4) - .2)) / .08, 2)) * gate * (1 - v) + flash * (1 - mix * .6);   // destello al expandirse
+    w.X[i] = X; w.Y[i] = Y; w.Z[i] = Z; w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.2 - .7 * mB * (1 - m) + 4.3 * m;
+    const bump = Math.exp(-Math.pow((u - (((tp * .12 + r * .2) % 1.4) - .2)) / .08, 2)) * gate * (1 - v) + flash * (1 - m * .6);   // destello al expandirse
     finish(w, i, T, bloom * .8, bump, (.75 + .25 * Math.sin(T * .9 + u * 12 + r)) * patch);
   }
 }
@@ -489,7 +489,7 @@ function project(x, y, z, out) {
 const po = { x: 0, y: 0, inv: 0, cz: 0 };
 
 function render(t, dt) {
-  frameNo++; const w = W; if (!w) return; eff = Math.round(quality * capFrac * 20) / 20;   // cuantizado: las partículas no entran y salen cada cuadro (sin parpadeo)
+  frameNo++; const w = W; if (!w || CW < 2 || CH < 2) return; eff = Math.round(quality * capFrac * 20) / 20;   // cuantizado: las partículas no entran y salen cada cuadro (sin parpadeo)
   if (atlasFull) resetAtlas();
   // velocidades: aurora 1.3×, luna 1.56× (+20 %), rosa 1.365× (+5 %)
   const Tr = (t - cfg.tRose) * cfg.roseSpeed * SP * 1.05, Tm = (t - cfg.tMoon) * SP * 1.2, Ta = (t - cfg.tAur) * SP;
@@ -575,12 +575,12 @@ function setQuality(q) { quality = q; lockQ = true; glowEvery = 2; }
 function adapt(ms) {
   if (lockQ || !(ms > 0)) return;
   emaMs += (ms - emaMs) * .08;
-  if (emaMs > 34) { lowT += ms; highT = 0; } else if (emaMs < 18.5) { highT += ms; lowT = 0; } else { lowT = highT = 0; }
-  if (lowT > 1500) { lowT = 0; quality = Math.max(.55, quality - .1); glowEvery = quality < .7 ? 3 : 2; }
+  if (emaMs > 26) { lowT += ms; highT = 0; } else if (emaMs < 17.5) { highT += ms; lowT = 0; } else { lowT = highT = 0; }
+  if (lowT > 900) { lowT = 0; quality = Math.max(.45, quality - .1); glowEvery = quality < .7 ? 3 : 2; }
   if (highT > 9000) { highT = 0; quality = Math.min(1, quality + .1); glowEvery = quality < .7 ? 3 : 2; }
 }
 
 function configure(c) { Object.assign(cfg, c); if (CW) buildTour(); }
 function reset() { sparkles = []; sparkAcc = 0; srand = mulberry(99); if (W) { W.tinit.fill(0); W.seen.fill(0); } user.yaw = user.pitch = user.px = user.py = 0; user.zoom = 1; }
-window.Engine = { refresh() { if (W) { resetAtlas(); glowFrame = 0; } }, build, setView, configure, render, adapt, reset, setQuality, warm, user, get cam() { return cam; }, get tour() { return tour; }, get ready() { return !!W; }, get quality() { return quality; }, get count() { return W ? W.N : 0 }, get baseD() { return baseD; } };
+window.Engine = { get atlasFull() { return atlasFull; }, get atlasPages() { return pages.length; }, refresh() { if (W) { resetAtlas(); glowFrame = 0; } }, build, setView, configure, render, adapt, reset, setQuality, warm, user, get cam() { return cam; }, get tour() { return tour; }, get ready() { return !!W; }, get quality() { return quality; }, get count() { return W ? W.N : 0 }, get baseD() { return baseD; } };
 })();

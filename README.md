@@ -19,3 +19,6 @@ La rosa es una adaptación a JavaScript de [rosa-generativa-python](https://gith
 powershell -NoProfile -File serve.ps1
 ```
 y abrir <http://localhost:8123>.
+
+## Probar en el celular (misma Wi-Fi)
+Doble clic en `iniciar-red-local.bat`: muestra la direccion (http://IP:8123) para abrir en el celular. Si Windows pregunta por el firewall, pulsa Permitir.

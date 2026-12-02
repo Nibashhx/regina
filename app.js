@@ -66,7 +66,7 @@ if (nopeImg.complete && nopeImg.naturalWidth > 0) nopeImg.classList.add('ok');
 /* ---------- capas: letra (2D) encima del mundo 3D ---------- */
 const canvas = $('#c'), lyc = $('#lyc');
 let dpr = 1;
-function layout() { dpr = Math.min(devicePixelRatio || 1, 2); Engine.setView(canvas, innerWidth, innerHeight, dpr); LyricFX.setView(lyc, innerWidth, innerHeight, dpr, LY); }
+function layout() { dpr = Math.min(devicePixelRatio || 1, innerWidth < 600 ? 1.5 : 2); Engine.setView(canvas, innerWidth, innerHeight, dpr); LyricFX.setView(lyc, innerWidth, innerHeight, dpr, LY); warmDone = false; }
 let rz = 0; addEventListener('resize', () => { setUnit(); renderUI(); clearTimeout(rz); rz = setTimeout(() => { if (Engine.ready && innerWidth > 50 && innerHeight > 50) layout(); }, 200); });
 function lycFix() { lyc.style.display = lycOn ? '' : 'none'; }
 
@@ -94,7 +94,7 @@ let fullOK = true, ended = false, ac = null, gainNode = null;
 const noticeEl = $('#notice');
 function notice(msg) { noticeEl.textContent = msg; noticeEl.classList.add('on'); setTimeout(() => noticeEl.classList.remove('on'), 4500); }
 full.addEventListener('error', () => { fullOK = false; notice(I18N[lang].noaudio); });
-let last = 0, running = false, hinted = false, lycOn = true;
+let last = 0, running = false, hinted = false, lycOn = true, warmDone = false;
 const qs = new URLSearchParams(location.search), FREEZE = qs.has('freeze'), NOSOUND = qs.has('t');   // ?t=88&freeze=1 → imagen fija sin sonido (para revisar una escena)
 
 function setupAudio() {      // WebAudio para los fades (también funciona en iPhone, donde .volume no se puede cambiar)
@@ -138,7 +138,7 @@ function setPaused(p) {
   else {
     last = performance.now();                                       // sin salto de tiempo al reanudar
     // al volver de otra app el navegador puede haber vaciado/redimensionado los lienzos: se rehacen (si no, todo quedaba en negro)
-    if (Engine.ready && innerWidth > 50 && innerHeight > 50) { layout(); Engine.refresh(); lycFix(); }
+    if (Engine.ready && innerWidth > 50 && innerHeight > 50) { layout(); Engine.refresh(); warmDone = false; lycFix(); }
     if (!NOSOUND && fullOK && !ended) { if (ac && ac.state === 'suspended') ac.resume(); full.play().catch(() => {}); }
   }
 }
@@ -165,6 +165,9 @@ function frame(now) {
       if (t >= SHOW.end) { ended = true; full.pause(); $('#endwrap').classList.add('on'); const w = $('#endwin'); w.style.animation = 'none'; void w.offsetWidth; w.style.animation = ''; }
     }
   }
+
+  // precalienta los glifos (sprites) poco a poco mientras suena la letra: así el 3D no se traba al crearlos de golpe
+  if (!warmDone && Engine.ready) warmDone = Engine.warm(70);
 
   // fase 1: video de letra (capa 2D) → termina con un iris en forma de estrella que revela el 3D
   if (lycOn) { if (t >= LY.wipe) canvas.style.opacity = 1; if (!LyricFX.render(t, lang)) { lycOn = false; lyc.style.display = 'none'; $('#lang').style.display = 'none'; } }
