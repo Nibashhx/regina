@@ -32,7 +32,7 @@ const T_STEM = [.8, 4.8], T_LEAF = [3.5, 8.0], T_SEPAL = [5.0, 7.0], T_OUTER = [
 const OPEN_START = 16.5, OPEN_DUR = 7.0;
 const SIZES = [8, 9, 10, 11, 13, 15, 17, 19], NSZ = 8;
 // paleta: 0-4 rosa (repo) · 5-8 aurora · 9 luna
-const PALETTE_BASE = [C_OUTER, C_MIDDLE, C_INNER, C_CENTER, C_GREEN, [80, 255, 170], [40, 225, 205], [130, 165, 255], [195, 120, 255], [238, 232, 205]];
+const PALETTE_BASE = [C_OUTER, C_MIDDLE, C_INNER, C_CENTER, C_GREEN, [80, 255, 170], [40, 225, 205], [130, 165, 255], [195, 120, 255], [238, 232, 205], [85, 110, 235], [220, 55, 160], [35, 190, 200], [255, 145, 85], [250, 200, 135]];
 const NPAL = PALETTE_BASE.length, PAL_OUTER = 0, PAL_MIDDLE = 1, PAL_INNER = 2, PAL_CENTER = 3, PAL_GREEN = 4, PAL_MOON = 9;
 const NLV = 8, ANG_STEP = 15, ANG_ZERO = 6, NA = 13;
 const A0C = [.70, .60, .48, .36, .26, 1.75], A0O = [1.30, 1.05, .80, .55, .30, 2.45];
@@ -113,9 +113,52 @@ function makeGlyph(key) {
 function warm(n) {
   if (!W) return true;
   if (!warmList) { const seen = new Set(); warmList = [];
-    for (let i = 0; i < W.N; i++) { const c = (W.tok[i] * NSZ + W.size[i]) * NPAL + W.pal[i]; if (seen.has(c)) continue; seen.add(c); for (let cl = 1; cl <= 2; cl++) for (let lv = 0; lv < NLV; lv++) warmList.push((c * NLV + lv) * NC + cl); } }
+    for (let i = 0; i < W.N * 2; i++) { const k_ = i % W.N, p_ = i < W.N ? W.pal0[k_] : (W.palB[k_] || W.pal0[k_]), c = (W.tok[k_] * NSZ + W.size[k_]) * NPAL + p_; if (seen.has(c)) continue; seen.add(c); for (let cl = 1; cl <= 2; cl++) for (let lv = 0; lv < NLV; lv++) warmList.push((c * NLV + lv) * NC + cl); } }
   for (let k = 0; k < n && warmIdx < warmList.length && !atlasFull; k++, warmIdx++) { const key = warmList[warmIdx]; if (lookup[key] < 0) makeGlyph(key); }
   return warmIdx >= warmList.length || atlasFull;
+}
+
+/* ---------- MARIPOSA (trazada sobre la imagen de referencia: vista de 3/4, alas con contorno azul, celdas fucsia y turquesa, antenas rizadas) ----------
+   Coordenadas en píxeles de la referencia (217×272). BFLY.s = unidades del mundo por píxel. */
+const BFLY = { s: 2.8, cx: 110, cy: 130, ax: 155, ay: 195, tilt: 23 * Math.PI / 180 };   // (ax, ay) = tórax; tilt = inclinación del cuerpo
+const PTS = s => s.split(' ').map(p => p.split(',').map(Number));
+const WING_OUT = [   // contornos exteriores de las alas (azul)
+  PTS('15,22 32,13 58,23 90,45 118,73 138,103 149,135 153,180 128,174 85,169 48,166 32,140 20,100 12,55'),
+  PTS('149,186 112,175 62,171 26,175 8,186 3,206 14,226 40,241 70,239 100,226 126,210 143,196'),
+  PTS('155,176 144,140 141,85 148,45 161,13 176,3 191,9 201,32 206,72 200,112 188,142 172,166')];
+const WING_CELLS = [  // celdas interiores: [polígono, color de relleno]
+  [PTS('48,66 68,61 96,77 124,103 140,132 144,156 122,128 98,118 68,116 56,100'), 11],
+  [PTS('45,118 80,121 112,130 128,146 142,164 104,161 66,159 50,142'), 11],
+  [PTS('30,186 58,178 108,180 146,187 112,189 84,200 56,215 38,205'), 12],
+  [PTS('160,48 171,25 184,31 188,60 180,95 167,128 158,150 154,115 153,78'), 12],
+  [PTS('189,66 197,93 190,120 174,148 163,160 170,135 182,100'), 12]];
+const BF_SPOTS = [[30, 30], [52, 36], [27, 50], [26, 72], [20, 196], [30, 221], [50, 231], [182, 14], [17, 183]];
+const ANTENNAE = [PTS('175,164 185,147 196,129 204,113 211,102 215,104 213,109 208,108'), PTS('181,172 197,166 210,155 219,143 225,132 223,126 218,128 219,134')];
+const BODY = [[172, 172, 8, 8], [164, 183, 6, 9], [154, 196, 8, 13], [145, 215, 5.5, 15], [139, 234, 4, 14], [136, 250, 2, 8]];   // cabeza, tórax y abdomen: [x, y, rx, ry]
+function pathPicker(polys, closed) {   // elige un punto uniforme sobre el conjunto de líneas
+  const seg = []; let tot = 0;
+  polys.forEach(p => { for (let i = 0; i < p.length - (closed ? 0 : 1); i++) { const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); tot += l; seg.push([a, b, tot]); } });
+  return r => { const d = r * tot; let k = 0; while (k < seg.length - 1 && seg[k][2] < d) k++; const [a, b] = seg[k], f = Math.random(); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; };
+}
+function inside(p, x, y) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; } return c; }
+function polyArea(p) { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return Math.abs(a / 2); }
+function pickIn(p) { const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  for (let k = 0; k < 40; k++) { const x = x0 + Math.random() * (x1 - x0), y = y0 + Math.random() * (y1 - y0); if (inside(p, x, y)) return [x, y]; } return p[0]; }
+const outPick = pathPicker(WING_OUT, true), cellPick = pathPicker(WING_CELLS.map(c => c[0]), true), antPick = pathPicker(ANTENNAE, false);
+const byArea = polys => { const a = polys.map(polyArea), t = a.reduce((x, y) => x + y, 0); return () => { let d = Math.random() * t, k = 0; while (k < a.length - 1 && d > a[k]) d -= a[k++]; return k; }; };
+const outArea = byArea(WING_OUT), cellArea = byArea(WING_CELLS.map(c => c[0]));
+// devuelve [x, y, paleta, esAla] en el sistema del cuerpo (x = hacia un lado del eje, y = a lo largo del eje)
+function butterflyPoint(antenna) {
+  let p, pal, wing = 1; const r = Math.random(), j = () => (Math.random() - .5);
+  if (antenna) { p = antPick(Math.random()); p = [p[0] + j() * .8, p[1] + j() * .8]; pal = 14; wing = 0; if (Math.random() < .08) { const e = ANTENNAE[Math.random() < .5 ? 0 : 1], q = e[e.length - 1]; p = [q[0] + j() * 4, q[1] + j() * 4]; } }
+  else if (r < .07) { const b = BODY[Math.floor(Math.random() * BODY.length)], a = Math.random() * 6.2832, f = Math.sqrt(Math.random()); p = [b[0] + Math.cos(a) * b[2] * f, b[1] + Math.sin(a) * b[3] * f]; pal = 11; wing = 0; }
+  else if (r < .33) { p = outPick(Math.random()); p = [p[0] + j() * 1.4, p[1] + j() * 1.4]; pal = 10; }          // contorno exterior
+  else if (r < .56) { p = cellPick(Math.random()); p = [p[0] + j() * 1.2, p[1] + j() * 1.2]; pal = 14; }          // contorno dorado de las celdas
+  else if (r < .77) { const k = cellArea(); p = pickIn(WING_CELLS[k][0]); pal = WING_CELLS[k][1]; }                // relleno de celdas
+  else if (r < .82) { const s = BF_SPOTS[Math.floor(Math.random() * BF_SPOTS.length)], a = Math.random() * 6.2832, f = Math.sqrt(Math.random()) * 4.2; p = [s[0] + Math.cos(a) * f, s[1] + Math.sin(a) * f * .8]; pal = 13; }   // motas naranjas
+  else { const k = outArea(); p = pickIn(WING_OUT[k]); for (let n = 0; n < 6 && WING_CELLS.some(c => inside(c[0], p[0], p[1])); n++) p = pickIn(WING_OUT[k]); pal = 10; }   // fondo azul suave del ala
+  const s = BFLY.s, dx = (p[0] - BFLY.ax) * s, dy = -(p[1] - BFLY.ay) * s, c = Math.cos(BFLY.tilt), sn = Math.sin(BFLY.tilt);
+  return [dx * c - dy * sn, dx * sn + dy * c, pal, wing];
 }
 
 /* ---------- construcción de partículas ---------- */
@@ -203,7 +246,7 @@ function build(density) {
   w.kind = new Uint8Array(N); w.grp = new Int16Array(N); w.tok = new Uint8Array(N); w.size = new Uint8Array(N); w.pal = new Uint8Array(N);
   for (const k of ['U', 'V', 'lvl0', 'tl', 'dur', 'appear', 'sx', 'sy', 'sz', 'amp', 'w1', 'w2', 'p1', 'p2', 'swirl', 'twW', 'twPh', 'rot', 'gs', 'rk', 'mt', 'sh',
     'WP', 'BX', 'BY', 'BZ', 'SX', 'SY', 'SZ', 'CL', 'SL', 'CU', 'SU', 'X', 'Y', 'Z', 'TX', 'TY', 'TZ', 'PX', 'PY', 'PZ', 'LV']) w[k] = f32();
-  w.aux = new Uint8Array(N); w.tinit = new Uint8Array(N); w.seen = new Uint8Array(N);
+  w.aux = new Uint8Array(N); w.tinit = new Uint8Array(N); w.seen = new Uint8Array(N); w.palB = new Uint8Array(N); w.wing = new Uint8Array(N); w.pal0 = new Uint8Array(N);
   rows.forEach((r, i) => { w.kind[i] = r[0]; w.grp[i] = r[1]; w.U[i] = r[2]; w.V[i] = r[3]; w.tok[i] = r[4]; w.size[i] = r[5]; w.pal[i] = r[6]; w.lvl0[i] = r[7]; w.tl[i] = r[8]; w.mt[i] = r[9] === undefined ? 1 : r[9]; w.sh[i] = r[10] === undefined ? 1 : r[10]; });
   for (let i = 0; i < N; i++) {
     const k = w.kind[i], ent = i < nR ? 0 : i < nM_end ? 1 : 2; if (k === PETAL) { const uu = clip(w.U[i], 1e-4, 1); w.WP[i] = 1.2 * Math.pow(Math.sin(PI * uu), .45) * (.55 + .45 * uu); }
@@ -215,14 +258,13 @@ function build(density) {
       w.gs[i] = 1; w.amp[i] = uni(6, 26);
     } else if (ent === 1) { w.sx[i] = MF[0] + uni(-1800, 1800); w.sy[i] = MF[1] + uni(-1200, 1200); w.sz[i] = MF[2] + uni(-1500, 1500); w.rot[i] = uni(-18, 18); w.gs[i] = 1.2; w.amp[i] = uni(20, 90); }
     else { w.sx[i] = uni(-2200, 2200); w.sy[i] = uni(-300, 1900); w.sz[i] = uni(-4200, -1500); w.rot[i] = uni(-8, 8); w.gs[i] = 2.2; w.amp[i] = uni(30, 130); }
-    if (ent === 2) { const th = w.U[i] * 12 * PI, rr = Math.exp(Math.cos(th)) - 2 * Math.cos(4 * th) - Math.pow(Math.sin(th / 12), 5), f = rand() < .55 ? .9 + .1 * rand() : .25 + .65 * Math.sqrt(rand()); w.WP[i] = rand() - .5;   // curva de la mariposa (con relleno)
-      w.BX[i] = Math.sin(th) * rr * f * BF.K; w.BY[i] = (Math.cos(th) * rr * f - .55) * BF.K; w.BZ[i] = (rand() - .5) * 70;
-      const gx = normal(0, 1), gy = normal(0, 1), gz = normal(0, 1), gl = Math.hypot(gx, gy, gz) || 1, rs = 330 * (.8 + .2 * rand()); w.SX[i] = gx / gl * rs; w.SY[i] = gy / gl * rs; w.SZ[i] = gz / gl * rs; }   // esfera final
+    if (ent === 2) w.WP[i] = rand() - .5;
+    if (ent === 2) { const gx = normal(0, 1), gy = normal(0, 1), gz = normal(0, 1), gl = Math.hypot(gx, gy, gz) || 1, rs = 330 * (.8 + .2 * rand()); w.SX[i] = gx / gl * rs; w.SY[i] = gy / gl * rs; w.SZ[i] = gz / gl * rs; }   // esfera final
     w.w1[i] = uni(.25, .9); w.w2[i] = uni(.25, .9); w.p1[i] = uni(0, 6.2832); w.p2[i] = uni(0, 6.2832);
     w.swirl[i] = uni(-.35, .35); w.twW[i] = uni(1.2, 3.5); w.twPh[i] = uni(0, 6.2832); w.rk[i] = rand(); w.aux[i] = rand() < .5 ? 1 : 0;
-    if (ent === 2 && w.grp[i] < 10 && i % 18 === 0) { const s = rand() < .12 ? .95 + .05 * rand() : rand(), side = i % 36 === 0 ? 1 : -1;   // ANTENAS de la mariposa: dos curvas que suben y se abren, con una bolita en la punta
-      w.BX[i] = side * (.1 + .9 * Math.pow(s, 1.2)) * BF.K; w.BY[i] = (1.95 + 1.5 * s - .4 * s * s) * BF.K; w.BZ[i] = (rand() - .5) * 14; w.rk[i] = rand() * .22; }
+    if (ent === 2 && w.grp[i] < 10) { const ant = i % 60 === 0, q = butterflyPoint(ant); w.BX[i] = q[0]; w.BY[i] = q[1]; w.BZ[i] = (rand() - .5) * 14; w.palB[i] = q[2]; w.wing[i] = q[3]; if (ant) w.rk[i] = rand() * .55; }
   }
+  w.pal0.set(w.pal);
   w.glLayer = glLayer; w.glPhi = glPhi; w.glPh = glPh; w.glWo = glWo; w.G = glLayer.length; w.coreGroup = glLayer.indexOf(4);
   // candidatos a destello
   w.cand = []; for (let i = 0; i < N; i++) if (w.kind[i] === PETAL || w.kind[i] === MOON || w.kind[i] === AUR) w.cand.push(i);
@@ -353,6 +395,10 @@ function aurPt(R0, phi, u, v, r, T, ring, dz) {
   const Rr = R0 + (r - 2) * 330 + A * (240 * Math.sin(3 * phi + .6 * T + r) + 110 * Math.sin(8 * phi - T)) + dz;
   ax = Rr * Math.sin(phi); az = Rr * Math.cos(phi); ay = bY + (ring ? v * (2 - v) : v) * hgt;
 }
+function offView(x, y, z) {   // ¿queda claramente fuera del encuadre? (con margen amplio)
+  const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z, cz = dx * cam.fx + dy * cam.fy + dz * cam.fz; if (cz < -200) return true;
+  return Math.abs(dx * cam.rx + dy * cam.ry + dz * cam.rz) > cz * (hw / F) * 1.35 + 450 || Math.abs(dx * cam.ux + dy * cam.uy + dz * cam.uz) > cz * (hh / F) * 1.35 + 450;
+}
 function computeAur(w, T, t) {
   const bloom = sm((T - 10) / 6), gate = sm((T - 6) / 4), TWO = 2 * PI, caz = Math.atan2(cam.fx, cam.fz);   // caz: hacia dónde mira la cámara
   // 1) AURORA en cortinas curvas → 2) se va convirtiendo en MARIPOSA (la cámara le da una vuelta) → 3) se recoge en una ESFERA pequeña que pierde densidad → 4) se EXPANDE en espiral y queda el ANILLO
@@ -361,7 +407,8 @@ function computeAur(w, T, t) {
   const fAmp = .95 * (1 - mS), fPh = T * 4.6, cs = Math.cos(spin), ss = Math.sin(spin), puls = (1 + .07 * Math.sin(T * 3)) * kS;
   const ex = clip((T - BF.expl) / BF.explDur, 0, 1), mix = ex, settled = T > BF.expl + BF.explDur + .4;
   const tp = T * .85;                // el anillo se mueve un 15 % más lento
-  const thrB = (.62 - .32 * mB) * (1 - .8 * sm((T - BF.s0 - 1) / 8));             // curtinas con menos partículas, mariposa más ligera, esfera cada vez más rala
+  const thrB = (.62 - .42 * mB + .1 * mS) * (1 - .8 * sm((T - BF.s0 - 1) / 8));     // cortinas con menos partículas, mariposa ligera y delicada, esfera cada vez más rala
+  const th_ = BFLY.tilt * (1 - mS), tc = Math.cos(th_), ts = Math.sin(th_), bOx = (BFLY.ax - BFLY.cx) * BFLY.s * (1 - mS), bOy = -(BFLY.ay - BFLY.cy) * BFLY.s * (1 - mS);
   const thr = T >= BF.expl ? thrB + (1 - thrB) * sm(ex) : thrB;             // al expandirse van apareciendo poco a poco (sin saltos)
   const par = settled ? 1 : (T < BF.m1 + .5 ? 1 : (emaMs > 20 ? 1 : 0));   // si el equipo va justo, la mariposa y la expansión se actualizan a mitad de frecuencia
   const arot = .038 * Math.max(0, T - BF.expl);                    // el anillo gira despacio alrededor del mundo: la aurora siempre está en movimiento
@@ -381,15 +428,18 @@ function computeAur(w, T, t) {
     if (settled) {   // ya está en el anillo de fondo (360°): solo se calcula lo que queda frente a la cámara
       const d = Math.abs((((u * TWO + arot - caz) + PI) % TWO + TWO) % TWO - PI); if (d > 2.3) { w.LV[i] = 0; w.seen[i] = 0; continue; }
     }
+    if (settled && w.seen[i] && ((i + frameNo) & 7) && offView(w.PX[i], w.PY[i], w.PZ[i])) continue;   // fuera de pantalla: no hace falta recalcularla en cada cuadro
     if (w.seen[i] && ((i + frameNo) & par)) continue; w.seen[i] = 1;
     let X, Y, Z;
     if (mB < 1) { aurPt(BF.cr, PI + (u - .5) * BF.span, u, v, r, T, false, 0); X = ax; Y = ay; Z = az; }       // cortinas curvas (escenario inicial)
-    if (mB > 0) {   // mariposa: alas que aletean (la onda viaja por el ala) → esfera
+    const flyer = mB > .5 && mS < .5; w.pal[i] = flyer ? w.palB[i] : w.pal0[i];      // como mariposa usa sus propios colores
+    if (mB > 0) {   // mariposa (según la referencia): las alas aletean alrededor del eje inclinado del cuerpo → esfera
       const bx0 = w.BX[i], bx = bx0 + (w.SX[i] * puls - bx0) * mS, by = w.BY[i] + (w.SY[i] * puls - w.BY[i]) * mS, bz = w.BZ[i] + (w.SZ[i] * puls - w.BZ[i]) * mS;
-      const ab = Math.abs(bx0), fa = fAmp * (Math.sin(fPh - .0035 * ab) + .22 * Math.sin(2 * fPh - .007 * ab)) / 1.15, cf = Math.cos(fa), sf = Math.sin(fa);
+      const ab = Math.abs(bx0), fa = w.wing[i] ? (1 - mS) * .38 + .66 * fAmp * (Math.sin(fPh - .0024 * ab) + .2 * Math.sin(2 * fPh - .0048 * ab)) / 1.15 : 0, cf = Math.cos(fa), sf = Math.sin(fa);   // cuerpo y antenas no aletean
       let x0 = bx * cf, z0 = Math.abs(bx) * sf * (1 - mS) + bz;
+      const xf = x0 * tc + by * ts + bOx, yf = -x0 * ts + by * tc + bOy; x0 = xf;      // vuelve del eje del cuerpo a la figura inclinada
       if (spin) { const xr = x0 * cs + z0 * ss; z0 = -x0 * ss + z0 * cs; x0 = xr; }
-      const bX = BF.cx + x0, bY = BF.cy + by, bZ = BF.cz + z0;
+      const bX = BF.cx + x0, bY = BF.cy + yf, bZ = BF.cz + z0;
       if (mB < 1) { X += (bX - X) * mB; Y += (bY - Y) * mB; Z += (bZ - Z) * mB; } else { X = bX; Y = bY; Z = bZ; }
     }
     let patch = mB < 1 ? 1 - (1 - Math.pow(Math.sin(PI * u), .7)) * (1 - mB) : 1;   // los bordes del arco se desvanecen (sin cortes rectos)
@@ -402,9 +452,10 @@ function computeAur(w, T, t) {
       Y += (ay - Y) * m;
       patch = 1 - m * .5 * (.5 - .5 * Math.sin(2 * phi + .4 * tp + r * 1.3));      // zonas más densas y más ralas que se desplazan: la aurora no es uniforme
     }
-    w.X[i] = X; w.Y[i] = Y; w.Z[i] = Z; w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.2 - .7 * mB * (1 - m) + 4.3 * m;
+    w.X[i] = X; w.Y[i] = Y; w.Z[i] = Z; w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.2 - 1.0 * mB * (1 - mS) * (1 - m) + 4.3 * m;
     const bump = Math.exp(-Math.pow((u - (((tp * .12 + r * .2) % 1.4) - .2)) / .08, 2)) * gate * (1 - v) + flash * (1 - m * .6);   // destello al expandirse
     finish(w, i, T, bloom * .8, bump, (.75 + .25 * Math.sin(T * .9 + u * 12 + r)) * patch);
+    if (flyer && w.LV[i] > 0) w.LV[i] = 2.9 + 1.7 * ((i * .618034) % 1) + .5 * Math.sin(w.twW[i] * T + w.twPh[i]);   // niveles medios: los colores se ven puros, sin quemarse a blanco
   }
 }
 
