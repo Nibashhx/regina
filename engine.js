@@ -83,7 +83,7 @@ const RGBS = []; RAMPS.forEach(r => r.forEach(c => RGBS.push(`rgb(${c[0]},${c[1]
 const FOV = 45 * PI / 180, TANH = Math.tan(FOV / 2);
 const cfg = { tAur: 40, tMoon: 70, tRose: 100, tFin: 155, tEnd: 185, roseSpeed: .7 };
 let cvs, ctx, CW = 0, CH = 0, dpr = 1, F = 1, REF = 1, baseD = 1250, hw = 0, hh = 0;
-let gsmall, gsx, gtiny, gtx, glowFrame = 0;
+let gsmall, gsx, gtiny, gtx, gmix, gmx, glowFrame = 0;
 let W = null;                         // datos de partículas
 let frameNo = 0, quality = 1, glowEvery = 2, emaMs = 16, lowT = 0, highT = 0, capFrac = 1, eff = 1, maxDraw = 7500;   // eff = fracción de partículas activas (calidad × tope de glifos por cuadro)
 let sparkles = [], sparkAcc = 0, srand = mulberry(99);
@@ -374,14 +374,14 @@ function finish(w, i, T, bloom, bump, mul) {
 let prevM = [0, 0, 0];
 function computeMoon(w, T, t) {
   const bloom = sm((T - 9) / 6), spin = .05 * T, gate = sm((T - 8) / 4), wpb = (T * .2) % 1.6 - .3, cSp = Math.cos(spin), sSp = Math.sin(spin);
-  const mpar = (t - cfg.tRose) > 7 ? 3 : 1;   // ya en el fondo: se recalcula 1 de cada 4 cuadros y el resto solo acompaña la órbita
+  const mpar = ((t - cfg.tRose) > 7 || (T > 15 && t < cfg.tRose)) ? 3 : 1;   // ya formada (en escena o al fondo): se recalcula 1 de cada 4 cuadros
   // la luna ORBITA la flor: su azimut avanza con el tiempo (y sube y baja un poco, órbita inclinada) y su luz se recalcula para ver siempre una fase
   const phiM = MOON_PHI + MOON_W * Math.max(0, t - cfg.tRose), thM = MOON_TH + .14 * Math.sin(phiM - MOON_PHI), MBt = sph(phiM, thM, RS);
   const mdx = MBt[0] - prevM[0], mdy = MBt[1] - prevM[1], mdz = MBt[2] - prevM[2]; prevM = MBt;
   const dnx = Math.sin(phiM) * Math.cos(thM), dny = Math.sin(thM), dnz = Math.cos(phiM) * Math.cos(thM), sn = Math.hypot(dnz, dnx) || 1;     // dirección centro→luna
   let blx = .3 * -dnx + .95 * (dnz / sn), bly = .3 * -dny, blz = .3 * -dnz + .95 * (-dnx / sn); const bln = Math.hypot(blx, bly, blz) || 1; blx /= bln; bly /= bln; blz /= bln;
   for (let i = w.nM0; i < w.nM1; i++) {
-    if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; } if (w.seen[i] && ((i + frameNo) & mpar)) { if (mpar === 3) { w.PX[i] += mdx; w.PY[i] += mdy; w.PZ[i] += mdz; } continue; } w.seen[i] = 1;
+    if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; } if (w.seen[i] && ((i + frameNo) & mpar)) { if (mpar === 3 && t >= cfg.tRose) { w.PX[i] += mdx; w.PY[i] += mdy; w.PZ[i] += mdz; } continue; } w.seen[i] = 1;
     const lon = w.U[i] + spin, cl = w.CL[i], nx = cl * (w.CU[i] * cSp - w.SU[i] * sSp), ny = w.SL[i], nz = cl * (w.SU[i] * cSp + w.CU[i] * sSp);   // senos/cosenos precalculados (la luna es lo más caro del paseo)
     // escenario → fondo del cielo (a partir de que empieza la rosa), con barrido de abajo hacia arriba
     const b = sm(clip((t - cfg.tRose - 1.6 * (.5 + .5 * ny)) / 4.5, 0, 1)), R = (MRF + (MRB - MRF) * b) * w.sh[i];
@@ -393,6 +393,7 @@ function computeMoon(w, T, t) {
     finish(w, i, T, bloom, bump, 1);
     w.LV[i] += 4.4 * lit * clip((T - w.appear[i]) / 1.5, 0, 1);
     if (T - w.appear[i] > 1 && w.LV[i] < 1.05) w.LV[i] = 1.05;      // el lado oscuro ya no parpadea
+    if (lit === 0 && w.aux[i] && nx * (cam.x - w.X[i]) + ny * (cam.y - w.Y[i]) + nz * (cam.z - w.Z[i]) < 0) w.LV[i] = 0;   // cara oculta y oscura: se dibuja la mitad (selección fija, sin parpadeo)
   }
 }
 
@@ -484,6 +485,7 @@ function setView(canvas, Wcss, Hcss, d) {
   const asp = CW / CH, dv = 900 / (2 * TANH), dw = 720 / (2 * TANH * asp); baseD = Math.max(dv, dw); REF = F / baseD;
   if (!gsmall) { gsmall = document.createElement('canvas'); gtiny = document.createElement('canvas'); }
   gsmall.width = Math.max(2, Math.ceil(CW / 5)); gsmall.height = Math.max(2, Math.ceil(CH / 5));
+  if (!gmix) gmix = document.createElement('canvas'); gmix.width = gsmall.width; gmix.height = gsmall.height; gmx = gmix.getContext('2d'); gmx.imageSmoothingQuality = 'high'; glowFrame = 0;
   gtiny.width = Math.max(2, Math.ceil(CW / 16)); gtiny.height = Math.max(2, Math.ceil(CH / 16)); gsx = gsmall.getContext('2d'); gtx = gtiny.getContext('2d');
   resetAtlas(); buildTour();
 }
@@ -545,10 +547,11 @@ function applyGlow(strength) {
     gsx.imageSmoothingQuality = 'high'; gtx.imageSmoothingQuality = 'high';
     gsx.globalCompositeOperation = 'copy'; gsx.drawImage(cvs, 0, 0, gsmall.width, gsmall.height);
     gtx.globalCompositeOperation = 'copy'; gtx.drawImage(gsmall, 0, 0, gtiny.width, gtiny.height);
+    gmx.globalCompositeOperation = 'copy'; gmx.globalAlpha = .40; gmx.drawImage(gsmall, 0, 0);
+    gmx.globalCompositeOperation = 'lighter'; gmx.globalAlpha = .60; gmx.drawImage(gtiny, 0, 0, gmix.width, gmix.height); gmx.drawImage(gtiny, 0, 0, gmix.width, gmix.height);
   }
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.globalAlpha = Math.min(1, .40 * strength); ctx.drawImage(gsmall, 0, 0, CW, CH);
-  ctx.globalAlpha = Math.min(1, .60 * strength); ctx.drawImage(gtiny, 0, 0, CW, CH); ctx.drawImage(gtiny, 0, 0, CW, CH); ctx.restore();
+  ctx.globalAlpha = Math.min(1, strength); ctx.drawImage(gmix, 0, 0, CW, CH); ctx.restore();
 }
 
 function project(x, y, z, out) {
@@ -615,7 +618,7 @@ function render(t, dt) {
     let si = lookup[key]; if (si < 0 && budget > 0) { budget--; si = makeGlyph(key); }
     if (si < 0) { if (rotated) { ctx.setTransform(1, 0, 0, 1, 0, 0); rotated = false; } ctx.fillStyle = RGBS[((key - key % NC) / NC) % (NPAL * NLV)]; const r = Math.max(1, bS[j] * 3); ctx.fillRect(sx - r / 2, sy - r / 2, r, r); continue; }   // si el sprite aún no existe se dibuja un punto: así nada desaparece
     const cls = key % NC, ratio = bS[j] / CLS[cls], bw = sp.w[si], bh = sp.h[si], dw = bw * ratio, dh = bh * ratio, a = bA[j], pgc = pages[sp.page[si]].c;
-    if (a === 9) { if (rotated) { ctx.setTransform(1, 0, 0, 1, 0, 0); rotated = false; } ctx.drawImage(pgc, sp.x[si], sp.y[si], bw, bh, sx - dw / 2, sy - dh / 2, dw, dh); }
+    if (a === 9 || (a < .045 && a > -.045)) { if (rotated) { ctx.setTransform(1, 0, 0, 1, 0, 0); rotated = false; } ctx.drawImage(pgc, sp.x[si], sp.y[si], bw, bh, sx - dw / 2, sy - dh / 2, dw, dh); }
     else { const ca = Math.cos(a), sa = Math.sin(a); ctx.setTransform(ca, -sa, sa, ca, sx, sy); rotated = true; ctx.drawImage(pgc, sp.x[si], sp.y[si], bw, bh, -dw / 2, -dh / 2, dw, dh); } }
   if (rotated) ctx.setTransform(1, 0, 0, 1, 0, 0);
 
