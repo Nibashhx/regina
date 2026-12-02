@@ -118,23 +118,21 @@ function warm(n) {
   return warmIdx >= warmList.length || atlasFull;
 }
 
-/* ---------- MARIPOSA (trazada sobre la imagen de referencia: vista de 3/4, alas con contorno azul, celdas fucsia y turquesa, antenas rizadas) ----------
-   Coordenadas en píxeles de la referencia (217×272). BFLY.s = unidades del mundo por píxel. */
-const BFLY = { s: 2.8, cx: 110, cy: 130, ax: 155, ay: 195, tilt: 23 * Math.PI / 180 };   // (ax, ay) = tórax; tilt = inclinación del cuerpo
+/* ---------- MARIPOSA de DOS ALAS (de frente, simétrica; el dibujo del ala sale de la imagen de referencia: contorno azul, celdas fucsia y turquesa,
+   bordes dorados, motas naranjas y antenas rizadas). Se traza el ala izquierda en píxeles de la referencia y se refleja para la derecha. */
+const BFLY = { s: 2.0, cx: 0, cy: 0, ax: 0, ay: 0, tilt: 0, lift: -34 };
+const BFREF = { s: 2.0, ax: 155, ay: 195, tilt: 23 * Math.PI / 180 };   // referencia: tórax en (ax, ay), cuerpo inclinado 23°
 const PTS = s => s.split(' ').map(p => p.split(',').map(Number));
-const WING_OUT = [   // contornos exteriores de las alas (azul)
-  PTS('15,22 32,13 58,23 90,45 118,73 138,103 149,135 153,180 128,174 85,169 48,166 32,140 20,100 12,55'),
-  PTS('149,186 112,175 62,171 26,175 8,186 3,206 14,226 40,241 70,239 100,226 126,210 143,196'),
-  PTS('155,176 144,140 141,85 148,45 161,13 176,3 191,9 201,32 206,72 200,112 188,142 172,166')];
-const WING_CELLS = [  // celdas interiores: [polígono, color de relleno]
+const WING_OUT = [
+  PTS('15,22 32,13 58,23 90,45 118,73 138,103 149,135 153,180 128,174 85,169 48,166 32,140 20,100 12,55'),   // ala superior
+  PTS('149,186 112,175 62,171 26,175 8,186 3,206 14,226 40,241 70,239 100,226 126,210 143,196')];            // ala inferior
+const WING_CELLS = [  // [polígono, color de relleno]
   [PTS('48,66 68,61 96,77 124,103 140,132 144,156 122,128 98,118 68,116 56,100'), 11],
   [PTS('45,118 80,121 112,130 128,146 142,164 104,161 66,159 50,142'), 11],
-  [PTS('30,186 58,178 108,180 146,187 112,189 84,200 56,215 38,205'), 12],
-  [PTS('160,48 171,25 184,31 188,60 180,95 167,128 158,150 154,115 153,78'), 12],
-  [PTS('189,66 197,93 190,120 174,148 163,160 170,135 182,100'), 12]];
-const BF_SPOTS = [[30, 30], [52, 36], [27, 50], [26, 72], [20, 196], [30, 221], [50, 231], [182, 14], [17, 183]];
-const ANTENNAE = [PTS('175,164 185,147 196,129 204,113 211,102 215,104 213,109 208,108'), PTS('181,172 197,166 210,155 219,143 225,132 223,126 218,128 219,134')];
-const BODY = [[172, 172, 8, 8], [164, 183, 6, 9], [154, 196, 8, 13], [145, 215, 5.5, 15], [139, 234, 4, 14], [136, 250, 2, 8]];   // cabeza, tórax y abdomen: [x, y, rx, ry]
+  [PTS('30,186 58,178 108,180 146,187 112,189 84,200 56,215 38,205'), 12]];
+const BF_SPOTS = [[30, 30], [52, 36], [27, 50], [26, 72], [20, 196], [30, 221], [50, 231]];
+// antena derecha en unidades del mundo (la izquierda es su reflejo): sube, se abre y se riza
+const ANTENNA = PTS('6,68 22,125 46,178 76,218 102,234 118,224 116,210 104,208 101,217');
 function pathPicker(polys, closed) {   // elige un punto uniforme sobre el conjunto de líneas
   const seg = []; let tot = 0;
   polys.forEach(p => { for (let i = 0; i < p.length - (closed ? 0 : 1); i++) { const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); tot += l; seg.push([a, b, tot]); } });
@@ -144,21 +142,26 @@ function inside(p, x, y) { let c = false; for (let i = 0, j = p.length - 1; i < 
 function polyArea(p) { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return Math.abs(a / 2); }
 function pickIn(p) { const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   for (let k = 0; k < 40; k++) { const x = x0 + Math.random() * (x1 - x0), y = y0 + Math.random() * (y1 - y0); if (inside(p, x, y)) return [x, y]; } return p[0]; }
-const outPick = pathPicker(WING_OUT, true), cellPick = pathPicker(WING_CELLS.map(c => c[0]), true), antPick = pathPicker(ANTENNAE, false);
+const outPick = pathPicker(WING_OUT, true), cellPick = pathPicker(WING_CELLS.map(c => c[0]), true), antPick = pathPicker([ANTENNA], false);
 const byArea = polys => { const a = polys.map(polyArea), t = a.reduce((x, y) => x + y, 0); return () => { let d = Math.random() * t, k = 0; while (k < a.length - 1 && d > a[k]) d -= a[k++]; return k; }; };
 const outArea = byArea(WING_OUT), cellArea = byArea(WING_CELLS.map(c => c[0]));
-// devuelve [x, y, paleta, esAla] en el sistema del cuerpo (x = hacia un lado del eje, y = a lo largo del eje)
+// devuelve [x, y, paleta, esAla]: x = a un lado u otro del cuerpo (eje vertical), y = arriba
 function butterflyPoint(antenna) {
-  let p, pal, wing = 1; const r = Math.random(), j = () => (Math.random() - .5);
-  if (antenna) { p = antPick(Math.random()); p = [p[0] + j() * .8, p[1] + j() * .8]; pal = 14; wing = 0; if (Math.random() < .08) { const e = ANTENNAE[Math.random() < .5 ? 0 : 1], q = e[e.length - 1]; p = [q[0] + j() * 4, q[1] + j() * 4]; } }
-  else if (r < .07) { const b = BODY[Math.floor(Math.random() * BODY.length)], a = Math.random() * 6.2832, f = Math.sqrt(Math.random()); p = [b[0] + Math.cos(a) * b[2] * f, b[1] + Math.sin(a) * b[3] * f]; pal = 11; wing = 0; }
-  else if (r < .33) { p = outPick(Math.random()); p = [p[0] + j() * 1.4, p[1] + j() * 1.4]; pal = 10; }          // contorno exterior
-  else if (r < .56) { p = cellPick(Math.random()); p = [p[0] + j() * 1.2, p[1] + j() * 1.2]; pal = 14; }          // contorno dorado de las celdas
-  else if (r < .77) { const k = cellArea(); p = pickIn(WING_CELLS[k][0]); pal = WING_CELLS[k][1]; }                // relleno de celdas
-  else if (r < .82) { const s = BF_SPOTS[Math.floor(Math.random() * BF_SPOTS.length)], a = Math.random() * 6.2832, f = Math.sqrt(Math.random()) * 4.2; p = [s[0] + Math.cos(a) * f, s[1] + Math.sin(a) * f * .8]; pal = 13; }   // motas naranjas
-  else { const k = outArea(); p = pickIn(WING_OUT[k]); for (let n = 0; n < 6 && WING_CELLS.some(c => inside(c[0], p[0], p[1])); n++) p = pickIn(WING_OUT[k]); pal = 10; }   // fondo azul suave del ala
-  const s = BFLY.s, dx = (p[0] - BFLY.ax) * s, dy = -(p[1] - BFLY.ay) * s, c = Math.cos(BFLY.tilt), sn = Math.sin(BFLY.tilt);
-  return [dx * c - dy * sn, dx * sn + dy * c, pal, wing];
+  const j = () => (Math.random() - .5), side = Math.random() < .5 ? -1 : 1;
+  if (antenna) { let p = antPick(Math.random()); if (Math.random() < .1) p = ANTENNA[ANTENNA.length - 1]; return [side * (p[0] + j() * 2.5), p[1] + j() * 2.5 + BFLY.lift, 14, 0]; }
+  const r = Math.random(); let p, pal;
+  if (r < .07) {   // cuerpo: cabeza, tórax y abdomen fino
+    const b = [[0, 62, 12, 12], [0, 18, 13, 36], [0, -62, 8, 58]][Math.floor(Math.random() * 3)], a = Math.random() * 6.2832, f = Math.sqrt(Math.random());
+    return [Math.cos(a) * b[2] * f, b[1] + Math.sin(a) * b[3] * f + BFLY.lift, 11, 0];
+  }
+  if (r < .34) { p = outPick(Math.random()); p = [p[0] + j() * 1.4, p[1] + j() * 1.4]; pal = 10; }
+  else if (r < .57) { p = cellPick(Math.random()); p = [p[0] + j() * 1.2, p[1] + j() * 1.2]; pal = 14; }
+  else if (r < .77) { const k = cellArea(); p = pickIn(WING_CELLS[k][0]); pal = WING_CELLS[k][1]; }
+  else if (r < .83) { const s = BF_SPOTS[Math.floor(Math.random() * BF_SPOTS.length)], a = Math.random() * 6.2832, f = Math.sqrt(Math.random()) * 4.2; p = [s[0] + Math.cos(a) * f, s[1] + Math.sin(a) * f * .8]; pal = 13; }
+  else { const k = outArea(); p = pickIn(WING_OUT[k]); for (let n = 0; n < 6 && WING_CELLS.some(c => inside(c[0], p[0], p[1])); n++) p = pickIn(WING_OUT[k]); pal = 10; }
+  const dx = (p[0] - BFREF.ax) * BFREF.s, dy = -(p[1] - BFREF.ay) * BFREF.s, c = Math.cos(BFREF.tilt), sn = Math.sin(BFREF.tilt);
+  const x = dx * c - dy * sn, y = dx * sn + dy * c;          // endereza el ala respecto al cuerpo
+  return [side * Math.max(7, -x), y + BFLY.lift, pal, 1];    // misma ala a los dos lados
 }
 
 /* ---------- construcción de partículas ---------- */
@@ -371,6 +374,7 @@ function computeMoon(w, T, t) {
   let blx = .3 * -dnx + .95 * (dnz / sn), bly = .3 * -dny, blz = .3 * -dnz + .95 * (-dnx / sn); const bln = Math.hypot(blx, bly, blz) || 1; blx /= bln; bly /= bln; blz /= bln;
   for (let i = w.nM0; i < w.nM1; i++) {
     if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; } if (w.seen[i] && ((i + frameNo) & mpar)) continue; w.seen[i] = 1;
+    if (mpar === 3 && w.tinit[i] && ((i + frameNo) & 7) && offView(w.PX[i], w.PY[i], w.PZ[i])) continue;
     const lon = w.U[i] + spin, cl = w.CL[i], nx = cl * (w.CU[i] * cSp - w.SU[i] * sSp), ny = w.SL[i], nz = cl * (w.SU[i] * cSp + w.CU[i] * sSp);   // senos/cosenos precalculados (la luna es lo más caro del paseo)
     // escenario → fondo del cielo (a partir de que empieza la rosa), con barrido de abajo hacia arriba
     const b = sm(clip((t - cfg.tRose - 1.6 * (.5 + .5 * ny)) / 4.5, 0, 1)), R = (MRF + (MRB - MRF) * b) * w.sh[i];
@@ -407,21 +411,25 @@ function computeAur(w, T, t) {
   const fAmp = .95 * (1 - mS), fPh = T * 4.6, cs = Math.cos(spin), ss = Math.sin(spin), puls = (1 + .07 * Math.sin(T * 3)) * kS;
   const ex = clip((T - BF.expl) / BF.explDur, 0, 1), mix = ex, settled = T > BF.expl + BF.explDur + .4;
   const tp = T * .85;                // el anillo se mueve un 15 % más lento
-  const thrB = (.62 - .42 * mB + .1 * mS) * (1 - .8 * sm((T - BF.s0 - 1) / 8));     // cortinas con menos partículas, mariposa ligera y delicada, esfera cada vez más rala
+  const thrB = (.62 - .36 * mB + .04 * mS) * (1 - .8 * sm((T - BF.s0 - 1) / 8));     // cortinas con menos partículas, mariposa ligera y delicada, esfera cada vez más rala
   const th_ = BFLY.tilt * (1 - mS), tc = Math.cos(th_), ts = Math.sin(th_), bOx = (BFLY.ax - BFLY.cx) * BFLY.s * (1 - mS), bOy = -(BFLY.ay - BFLY.cy) * BFLY.s * (1 - mS);
   const thr = T >= BF.expl ? thrB + (1 - thrB) * sm(ex) : thrB;             // al expandirse van apareciendo poco a poco (sin saltos)
   const par = settled ? 1 : (T < BF.m1 + .5 ? 1 : (emaMs > 20 ? 1 : 0));   // si el equipo va justo, la mariposa y la expansión se actualizan a mitad de frecuencia
   const arot = .038 * Math.max(0, T - BF.expl);                    // el anillo gira despacio alrededor del mundo: la aurora siempre está en movimiento
-  const heartA = sm((T - 50) / 2) * (1 - sm((T - 56) / 1.8));
   const flash = T >= BF.expl ? Math.exp(-(T - BF.expl) * 1.0) : 0;
   for (let i = w.nA0; i < w.N; i++) {
-    if (w.grp[i] >= 10) {   // corazón rojo en el centro de la esfera: aparece un momento (poco denso), late y se desvanece antes de la expansión
-      if (heartA < .02 || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; }
-      const a = w.U[i] * TWO, ring = w.V[i] < .5, hh = ring ? 1 : Math.sqrt((w.V[i] - .5) * 2), hx = 16 * Math.pow(Math.sin(a), 3) * hh, hy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * hh;
-      const sc = BF.heartR / 17 * (1 + .07 * Math.sin(T * 7)) * (.6 + .4 * heartA);
-      w.X[i] = BF.cx + hx * sc * .84; w.Z[i] = BF.cz - hx * sc * .5; w.Y[i] = BF.cy + hy * sc + 10;
-      w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 1.5;
-      finish(w, i, T, 0, 0, heartA); continue;
+    if (w.grp[i] >= 10) {   // corazón rojo: sus partículas llegan flotando desde la esfera, forman el corazón, late y se abre suavemente al expandirse
+      if (T < 48.5 || T > BF.expl + 1.4 || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; }
+      const d = w.p1[i] * .159155, kIn = smr(clip((T - 48.8 - d * 1.8) / 3, 0, 1)), kOut = smr(clip((T - 56.6 - d * .6) / 2.2, 0, 1)), vis = sm(clip((T - 48.8 - d * 1.8) / 1.6, 0, 1)) * (1 - kOut);
+      if (vis < .01) { w.LV[i] = 0; continue; }
+      const a = w.U[i] * TWO, hh = w.V[i] < .5 ? 1 : Math.sqrt((w.V[i] - .5) * 2), hs = Math.sin(a), hx = 16 * hs * hs * hs * hh, hy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * hh;
+      const sc = BF.heartR / 17 * (1 + .06 * Math.sin(T * 5)) * (1 + 1.5 * kOut);
+      const tx = BF.cx + hx * sc * .84, ty = BF.cy + hy * sc + 10, tz = BF.cz - hx * sc * .5;
+      const turn = (1 - kIn) * 2.2, ct0 = Math.cos(turn), st0 = Math.sin(turn), ox = w.SX[i] * kS * .8, oz = w.SZ[i] * kS * .8;   // origen: la superficie de la esfera, entrando en remolino
+      const X0 = BF.cx + ox * ct0 - oz * st0, Z0 = BF.cz + ox * st0 + oz * ct0, Y0 = BF.cy + w.SY[i] * kS * .8;
+      w.X[i] = w.PX[i] = X0 + (tx - X0) * kIn; w.Y[i] = w.PY[i] = Y0 + (ty - Y0) * kIn; w.Z[i] = w.PZ[i] = Z0 + (tz - Z0) * kIn;
+      w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 1.5; w.seen[i] = 1;
+      w.LV[i] = .9 + vis * (2.6 + .7 * Math.sin(w.twW[i] * T + w.twPh[i])); continue;
     }
     if (T < w.appear[i] || w.rk[i] > eff || w.rk[i] > thr) { w.LV[i] = 0; w.seen[i] = 0; continue; }
     const u = w.U[i], v = w.V[i], r = w.grp[i];
@@ -553,7 +561,7 @@ function render(t, dt) {
   for (const s of w.stars) { const cz = s.x * cam.fx + s.y * cam.fy + s.z * cam.fz; if (cz < .05) continue;
     const sx = hw + (s.x * cam.rx + s.y * cam.ry + s.z * cam.rz) * F / cz, sy = hh - (s.x * cam.ux + s.y * cam.uy + s.z * cam.uz) * F / cz;
     if (sx < 0 || sx > CW || sy < 0 || sy > CH) continue; const a = .25 + .55 * (.5 + .5 * Math.sin(s.tw * t + s.ph));
-    ctx.fillStyle = `rgba(${s.c[0]},${s.c[1]},${s.c[2]},${a.toFixed(2)})`; const z = s.s * dpr; ctx.fillRect(sx, sy, z, z); }
+    const q = (a * 100 + .5) | 0, col = (s.cache || (s.cache = []))[q] || (s.cache[q] = `rgba(${s.c[0]},${s.c[1]},${s.c[2]},${q / 100})`); ctx.fillStyle = col; const z = s.s * dpr; ctx.fillRect(sx, sy, z, z); }   // textos de color reutilizados (menos basura en memoria = menos tirones)
 
   // polvo de la rosa
   if (Tr >= 0) for (const d of w.du) {

@@ -153,13 +153,13 @@ addEventListener('pagehide', () => setPaused(true));
 function frame(now) {
   requestAnimationFrame(frame);
   if (paused) { last = now; return; }                              // en pausa: el tiempo, el audio y la animación se detienen
-  const rdt = Math.max(0, now - last), dt = Math.min(.05, rdt / 1000); last = now;
+  const rdt = Math.max(0, now - last), dt = Math.min(.1, rdt / 1000); last = now;
   if (!FREEZE) {
     t += dt;      // el reloj nunca se detiene: al acabar la canción la aurora sigue moviéndose y la luna sigue orbitando
     if (!ended) {
       if (!NOSOUND && fullOK) {
         // el reloj sigue al audio (sincronía)
-        if (!full.paused && full.readyState > 2) { const ta = full.currentTime - OFF; if (Math.abs(ta - t) > .12) t = ta; }
+        if (!full.paused && full.readyState > 2) { const ta = full.currentTime - OFF, diff = ta - t; if (Math.abs(diff) > .3) t = ta; else t += diff * .06; }   // corrige poco a poco: sin saltos en la animación
         setVol(fadeVol(t));
       }
       if (t >= SHOW.end) { ended = true; full.pause(); $('#endwrap').classList.add('on'); const w = $('#endwin'); w.style.animation = 'none'; void w.offsetWidth; w.style.animation = ''; }
