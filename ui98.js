@@ -29,11 +29,12 @@ const F = {
   'O_': '.###.|#...#|#...#|#...#|#...#|#...#|.###.'
 };
 const ROWS = {}; for (const k in F) ROWS[k] = F[k].split('|');
+ROWS["'"] = '..#..|..#..|.#...|.....|.....|.....|.....'.split('|'); ROWS['"'] = '.#.#.|.#.#.|.....|.....|.....|.....|.....'.split('|'); ROWS[';'] = '.....|.##..|.##..|.....|.##..|..#..|.#...'.split('|'); ROWS['¡'] = '..#..|.....|..#..|..#..|..#..|..#..|..#..'.split('|');
 ROWS['¿'] = ROWS['?'].slice().reverse();
 const ACC = { 'Á': 'A', 'É': 'E', 'Í': 'I', 'Ó': 'O', 'Ú': 'U' };
 
 function layout(str, scale, maxW) {
-  const words = str.toUpperCase().split(' '), adv = 6, lines = []; let cur = '';
+  const words = str.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').toUpperCase().split(' '), adv = 6, lines = []; let cur = '';
   const w = s => s.length * adv * scale;
   for (const word of words) { const t = cur ? cur + ' ' + word : word; if (maxW && w(t) > maxW && cur) { lines.push(cur); cur = word; } else cur = t; }
   lines.push(cur); return lines;
@@ -47,10 +48,12 @@ function text(el, str, scale = 3, color = CREAM, maxW = 0, align = 'left') {
   lines.forEach((ln, li) => {
     const off = align === 'center' ? Math.floor((cols - (ln.length * adv - 1)) / 2) : 0;
     [...ln].forEach((ch, i) => {
-      const base = ACC[ch] || ch, rows = ROWS[base] || (ch === ' ' ? null : ROWS['?']); if (!rows) return;
+      const base = ACC[ch] || (ch === 'Ñ' ? 'N' : ch === 'Ü' ? 'U' : ch), rows = ROWS[base] || (ch === ' ' ? null : ROWS['?']); if (!rows) return;
       const ox = (off + i * adv) * scale, oy = li * lh * scale;
       rows.forEach((r, y) => { for (let k = 0; k < 5; k++) if (r[k] === '#') x.fillRect(ox + k * scale, oy + (y + 2) * scale, scale, scale); });
       if (ACC[ch]) { x.fillRect(ox + 3 * scale, oy, scale, scale); x.fillRect(ox + 2 * scale, oy + scale, scale, scale); }
+      if (ch === 'Ñ') x.fillRect(ox + scale, oy, 3 * scale, scale);
+      if (ch === 'Ü') { x.fillRect(ox + scale, oy, scale, scale); x.fillRect(ox + 3 * scale, oy, scale, scale); }
     });
   });
   el.textContent = ''; el.appendChild(c); el.setAttribute('aria-label', str); return c;

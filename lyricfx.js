@@ -51,7 +51,7 @@ function layout(i, lang) {
 
 function drawText(i, t, lang) {
   const sc = S.scenes[i], L = layout(i, lang), pos = sc.pos || POS[i % POS.length], col = fgOf(i), mx = W * dpr * .07;
-  const dur = (S.scenes[i + 1] ? S.scenes[i + 1].t : S.end) - sc.t, win = Math.min(dur * .62, L.n * .42), step = L.n > 1 ? win / L.n : 0;
+  const dur = (S.scenes[i + 1] ? S.scenes[i + 1].t : S.end) - sc.t, win = Math.min(dur * .42, L.n * .24), step = L.n > 1 ? win / L.n : 0;
   const V = pos[0], Hh = pos[1];
   let y0 = V === 't' ? H * dpr * .12 : V === 'b' ? H * dpr * .86 - L.bh : (H * dpr - L.bh) / 2 * .92;
   const fr = Math.floor(t * 12), rr = mulberry(fr * 977 + i * 31);

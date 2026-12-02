@@ -129,6 +129,7 @@ const SCENE_STARTS = [];
   let o = SCENE_STARTS.length === _lyricScenes.length ? SCENE_STARTS : null, sh = 0;
   try { if (!o) { const a = JSON.parse(localStorage.getItem('regina.sceneStarts') || 'null'); if (Array.isArray(a) && a.length === _lyricScenes.length) o = a; }
         sh = parseFloat(localStorage.getItem('regina.shift') || '0') || 0; } catch (e) {}
+  sh += LYRIC_SHIFT;
   _lyricScenes.forEach((s, i) => { if (o) s.t = i ? o[i] : 0; if (sh && i) s.t = +(s.t + sh).toFixed(2); });
 })();
 
@@ -153,7 +154,7 @@ window.SHOW = {
   },
   lyric: {
     end: 38.0,                    // fin de la última frase
-    first: LINE_STARTS.length ? LINE_STARTS[0] - LYRIC_LEAD : 0,   // la primera frase aparece cuando entra la voz
+    first: LINE_STARTS.length ? LINE_STARTS[0] - LYRIC_LEAD + LYRIC_SHIFT : 0,   // la primera frase aparece cuando entra la voz
     pop: [0, 0.4, 0.6],          // ÚNICA estrella al empezar (tras pulsar "Sí"): crece, cubre y corta a la primera frase
     wipe: 38.0,                   // fin de la letra: corte seco a crema (sin estrella)
     reveal: 38.2,                 // ÚNICA estrella del final: se abre como iris y aparece el mundo 3D

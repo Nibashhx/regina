@@ -170,7 +170,9 @@ function frame(now) {
   if (!warmDone && Engine.ready) warmDone = Engine.warm(70);
 
   // fase 1: video de letra (capa 2D) → termina con un iris en forma de estrella que revela el 3D
-  if (lycOn) { if (t >= LY.wipe) canvas.style.opacity = 1; if (!LyricFX.render(t, lang)) { lycOn = false; lyc.style.display = 'none'; $('#lang').style.display = 'none'; } }
+  if (lycOn) { if (t >= LY.wipe) canvas.style.opacity = 1; if (!LyricFX.render(t, lang)) { lycOn = false; lyc.style.display = 'none'; $('#lang').style.display = Subs.has ? '' : 'none'; } }
+
+  Subs.update(t, lang, t >= LY.revealEnd && !ended);      // subtítulos del resto de la canción
 
   // fase 2: mundo 3D (sin letra). La aurora empieza antes, escondida bajo la letra.
   if (t >= T_AUR - .5) { Engine.render(t, dt); Engine.adapt(Math.min(rdt, 100)); }

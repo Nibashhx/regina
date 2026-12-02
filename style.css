@@ -103,3 +103,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 #pauseOv .w98{flex:none;min-width:0;width:min(62vw,calc(var(--u)*84));padding:calc(var(--u)*3) calc(var(--u)*3)}
 #pauseOv .pbox{max-width:86vw;text-align:center}
 #restartBtn{left:calc(12px + var(--u)*17)}
+
+/* subtitulos en pixel art, abajo y centrados */
+#subs{position:absolute;z-index:6;left:0;right:0;bottom:calc(var(--safe-b) + 20px);display:flex;justify-content:center;pointer-events:none;filter:drop-shadow(2px 2px 0 #000) drop-shadow(0 0 6px rgba(0,0,0,.9))}
+#hint{bottom:calc(var(--safe-b) + 112px)}

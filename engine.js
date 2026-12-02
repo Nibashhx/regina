@@ -148,11 +148,17 @@ const outArea = byArea(WING_OUT), cellArea = byArea(WING_CELLS.map(c => c[0]));
 // devuelve [x, y, paleta, esAla]: x = a un lado u otro del cuerpo (eje vertical), y = arriba
 function butterflyPoint(antenna) {
   const j = () => (Math.random() - .5), side = Math.random() < .5 ? -1 : 1;
-  if (antenna) { let p = antPick(Math.random()); if (Math.random() < .1) p = ANTENNA[ANTENNA.length - 1]; return [side * (p[0] + j() * 2.5), p[1] + j() * 2.5 + BFLY.lift, 14, 0]; }
+  if (antenna) {   // antenas finas y cortas con una bolita pequeña en la punta
+    const tip = Math.random() < .12; let p = tip ? ANTENNA[ANTENNA.length - 1] : antPick(Math.random()); const rr = tip ? 7 : 1.1;
+    return [side * (p[0] * .62 + j() * rr), 52 + (p[1] - 68) * 1.05 + j() * rr + BFLY.lift, 14, 0, 10 + j() * rr];
+  }
   const r = Math.random(); let p, pal;
-  if (r < .07) {   // cuerpo: cabeza, tórax y abdomen fino
-    const b = [[0, 62, 12, 12], [0, 18, 13, 36], [0, -62, 8, 58]][Math.floor(Math.random() * 3)], a = Math.random() * 6.2832, f = Math.sqrt(Math.random());
-    return [Math.cos(a) * b[2] * f, b[1] + Math.sin(a) * b[3] * f + BFLY.lift, 11, 0];
+  if (r < .07) {   // cuerpo pequeño con VOLUMEN: cabeza redonda, tórax ovalado y abdomen fino que se estrecha, con anillos
+    const q = Math.random(), a = Math.random() * 6.2832; let y, rad, col = 11;
+    if (q < .2) { const v = Math.random() * 2 - 1; y = 48 + v * 11; rad = 11 * Math.sqrt(1 - v * v); }
+    else if (q < .5) { const v = Math.random() * 2 - 1; y = 21 + v * 18; rad = 10.5 * Math.sqrt(1 - v * v) + 1; }
+    else { const v = Math.random(); y = 3 - v * 68; const ring = Math.abs(Math.sin(v * 6 * Math.PI)); rad = (9 * Math.pow(1 - v, .6) + 1) * (.72 + .28 * ring); if (ring < .25) col = 14; }
+    return [Math.cos(a) * rad, y + BFLY.lift, col, 0, Math.sin(a) * rad];
   }
   if (r < .34) { p = outPick(Math.random()); p = [p[0] + j() * 1.4, p[1] + j() * 1.4]; pal = 10; }
   else if (r < .57) { p = cellPick(Math.random()); p = [p[0] + j() * 1.2, p[1] + j() * 1.2]; pal = 14; }
@@ -161,7 +167,7 @@ function butterflyPoint(antenna) {
   else { const k = outArea(); p = pickIn(WING_OUT[k]); for (let n = 0; n < 6 && WING_CELLS.some(c => inside(c[0], p[0], p[1])); n++) p = pickIn(WING_OUT[k]); pal = 10; }
   const dx = (p[0] - BFREF.ax) * BFREF.s, dy = -(p[1] - BFREF.ay) * BFREF.s, c = Math.cos(BFREF.tilt), sn = Math.sin(BFREF.tilt);
   const x = dx * c - dy * sn, y = dx * sn + dy * c;          // endereza el ala respecto al cuerpo
-  return [side * Math.max(7, -x), y + BFLY.lift, pal, 1];    // misma ala a los dos lados
+  return [side * Math.max(18, -x), y + BFLY.lift, pal, 1, (Math.random() - .5) * 8];    // misma ala a los dos lados
 }
 
 /* ---------- construcción de partículas ---------- */
@@ -221,7 +227,7 @@ function build(density) {
   const nR = rows.length;
   // --- LUNA: esfera (espiral áurea), glifos de la misma familia ---
   // mares y cráteres precalculados (textura fija sobre la esfera); 28 % de los puntos forman una capa interior (relleno)
-  const nM = Math.floor(9000 * density);
+  const nM = Math.floor(12500 * density);
   const rv = () => { const a = uni(0, 6.2832), y = uni(-1, 1), r = Math.sqrt(1 - y * y); return [r * Math.cos(a), y, r * Math.sin(a)]; };
   const craters = Array.from({ length: 80 }, () => [...rv(), uni(.035, .2)]), maria = Array.from({ length: 6 }, () => [...rv(), uni(.35, .65)]);
   for (let i = 0; i < nM; i++) {
@@ -265,7 +271,7 @@ function build(density) {
     if (ent === 2) { const gx = normal(0, 1), gy = normal(0, 1), gz = normal(0, 1), gl = Math.hypot(gx, gy, gz) || 1, rs = 330 * (.8 + .2 * rand()); w.SX[i] = gx / gl * rs; w.SY[i] = gy / gl * rs; w.SZ[i] = gz / gl * rs; }   // esfera final
     w.w1[i] = uni(.25, .9); w.w2[i] = uni(.25, .9); w.p1[i] = uni(0, 6.2832); w.p2[i] = uni(0, 6.2832);
     w.swirl[i] = uni(-.35, .35); w.twW[i] = uni(1.2, 3.5); w.twPh[i] = uni(0, 6.2832); w.rk[i] = rand(); w.aux[i] = rand() < .5 ? 1 : 0;
-    if (ent === 2 && w.grp[i] < 10) { const ant = i % 60 === 0, q = butterflyPoint(ant); w.BX[i] = q[0]; w.BY[i] = q[1]; w.BZ[i] = (rand() - .5) * 14; w.palB[i] = q[2]; w.wing[i] = q[3]; if (ant) w.rk[i] = rand() * .55; }
+    if (ent === 2 && w.grp[i] < 10) { const ant = i % 60 === 0, q = butterflyPoint(ant); w.BX[i] = q[0]; w.BY[i] = q[1]; w.BZ[i] = q[4]; w.palB[i] = q[2]; w.wing[i] = q[3]; if (ant) w.rk[i] = rand() * .55; }
   }
   w.pal0.set(w.pal);
   w.glLayer = glLayer; w.glPhi = glPhi; w.glPh = glPh; w.glWo = glWo; w.G = glLayer.length; w.coreGroup = glLayer.indexOf(4);
@@ -281,7 +287,7 @@ function build(density) {
   // buffers de render
   w.bIdx = new Int32Array(N); w.bX = new Float32Array(N); w.bY = new Float32Array(N); w.bS = new Float32Array(N); w.bKey = new Int32Array(N); w.bA = new Float32Array(N);
   w.bBk = new Int32Array(N); w.bCz = new Float32Array(N); w.order = new Int32Array(N); w.cnt = new Int32Array(4098);
-  W = w; maxDraw = innerWidth < 600 ? 9000 : 16000; quality = 1; return w;
+  W = w; maxDraw = innerWidth < 600 ? 11000 : 19000; quality = 1; return w;
 }
 
 /* ---------- geometría ---------- */
@@ -365,16 +371,17 @@ function finish(w, i, T, bloom, bump, mul) {
   w.LV[i] = (w.lvl0[i] + .5 * Math.sin(w.twW[i] * T + w.twPh[i]) + .5 * bloom + .3 * bloom * Math.sin(.9 * T) + 1.8 * Math.sin(PI * e) + 2.4 * bump) * fade * mul;
 }
 
+let prevM = [0, 0, 0];
 function computeMoon(w, T, t) {
   const bloom = sm((T - 9) / 6), spin = .05 * T, gate = sm((T - 8) / 4), wpb = (T * .2) % 1.6 - .3, cSp = Math.cos(spin), sSp = Math.sin(spin);
-  const mpar = (t - cfg.tRose) > 3 ? 3 : 1;   // ya en el fondo (movimiento lento): se actualiza 1 de cada 4 cuadros
+  const mpar = (t - cfg.tRose) > 7 ? 3 : 1;   // ya en el fondo: se recalcula 1 de cada 4 cuadros y el resto solo acompaña la órbita
   // la luna ORBITA la flor: su azimut avanza con el tiempo (y sube y baja un poco, órbita inclinada) y su luz se recalcula para ver siempre una fase
   const phiM = MOON_PHI + MOON_W * Math.max(0, t - cfg.tRose), thM = MOON_TH + .14 * Math.sin(phiM - MOON_PHI), MBt = sph(phiM, thM, RS);
+  const mdx = MBt[0] - prevM[0], mdy = MBt[1] - prevM[1], mdz = MBt[2] - prevM[2]; prevM = MBt;
   const dnx = Math.sin(phiM) * Math.cos(thM), dny = Math.sin(thM), dnz = Math.cos(phiM) * Math.cos(thM), sn = Math.hypot(dnz, dnx) || 1;     // dirección centro→luna
   let blx = .3 * -dnx + .95 * (dnz / sn), bly = .3 * -dny, blz = .3 * -dnz + .95 * (-dnx / sn); const bln = Math.hypot(blx, bly, blz) || 1; blx /= bln; bly /= bln; blz /= bln;
   for (let i = w.nM0; i < w.nM1; i++) {
-    if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; } if (w.seen[i] && ((i + frameNo) & mpar)) continue; w.seen[i] = 1;
-    if (mpar === 3 && w.tinit[i] && ((i + frameNo) & 7) && offView(w.PX[i], w.PY[i], w.PZ[i])) continue;
+    if (T < w.appear[i] || w.rk[i] > eff) { w.LV[i] = 0; w.seen[i] = 0; continue; } if (w.seen[i] && ((i + frameNo) & mpar)) { if (mpar === 3) { w.PX[i] += mdx; w.PY[i] += mdy; w.PZ[i] += mdz; } continue; } w.seen[i] = 1;
     const lon = w.U[i] + spin, cl = w.CL[i], nx = cl * (w.CU[i] * cSp - w.SU[i] * sSp), ny = w.SL[i], nz = cl * (w.SU[i] * cSp + w.CU[i] * sSp);   // senos/cosenos precalculados (la luna es lo más caro del paseo)
     // escenario → fondo del cielo (a partir de que empieza la rosa), con barrido de abajo hacia arriba
     const b = sm(clip((t - cfg.tRose - 1.6 * (.5 + .5 * ny)) / 4.5, 0, 1)), R = (MRF + (MRB - MRF) * b) * w.sh[i];
@@ -385,6 +392,7 @@ function computeMoon(w, T, t) {
     const bump = Math.exp(-Math.pow(((lon / (2 * PI)) % 1 - wpb) / .09, 2)) * gate * (.4 + lit);
     finish(w, i, T, bloom, bump, 1);
     w.LV[i] += 4.4 * lit * clip((T - w.appear[i]) / 1.5, 0, 1);
+    if (T - w.appear[i] > 1 && w.LV[i] < 1.05) w.LV[i] = 1.05;      // el lado oscuro ya no parpadea
   }
 }
 
@@ -440,7 +448,7 @@ function computeAur(w, T, t) {
     if (w.seen[i] && ((i + frameNo) & par)) continue; w.seen[i] = 1;
     let X, Y, Z;
     if (mB < 1) { aurPt(BF.cr, PI + (u - .5) * BF.span, u, v, r, T, false, 0); X = ax; Y = ay; Z = az; }       // cortinas curvas (escenario inicial)
-    const flyer = mB > .5 && mS < .5; w.pal[i] = flyer ? w.palB[i] : w.pal0[i];      // como mariposa usa sus propios colores
+    const rnd = (i * .618034) % 1, wB = clip((mB - .1 - .7 * rnd) * 5, 0, 1) * (1 - clip((mS - .15 - .6 * rnd) * 5, 0, 1)); w.pal[i] = wB > .5 ? w.palB[i] : w.pal0[i];      // cada partícula toma los colores de mariposa a su propio ritmo (sin salto)
     if (mB > 0) {   // mariposa (según la referencia): las alas aletean alrededor del eje inclinado del cuerpo → esfera
       const bx0 = w.BX[i], bx = bx0 + (w.SX[i] * puls - bx0) * mS, by = w.BY[i] + (w.SY[i] * puls - w.BY[i]) * mS, bz = w.BZ[i] + (w.SZ[i] * puls - w.BZ[i]) * mS;
       const ab = Math.abs(bx0), fa = w.wing[i] ? (1 - mS) * .38 + .66 * fAmp * (Math.sin(fPh - .0024 * ab) + .2 * Math.sin(2 * fPh - .0048 * ab)) / 1.15 : 0, cf = Math.cos(fa), sf = Math.sin(fa);   // cuerpo y antenas no aletean
@@ -460,10 +468,12 @@ function computeAur(w, T, t) {
       Y += (ay - Y) * m;
       patch = 1 - m * .5 * (.5 - .5 * Math.sin(2 * phi + .4 * tp + r * 1.3));      // zonas más densas y más ralas que se desplazan: la aurora no es uniforme
     }
-    w.X[i] = X; w.Y[i] = Y; w.Z[i] = Z; w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.2 - 1.0 * mB * (1 - mS) * (1 - m) + 4.3 * m;
+    w.X[i] = X; w.Y[i] = Y; w.Z[i] = Z; w.TX[i] = 0; w.TY[i] = 1; w.TZ[i] = 0; w.tinit[i] = 1; w.gs[i] = 2.2 - 1.35 * mB * (1 - mS) * (1 - m) + 4.3 * m;
     const bump = Math.exp(-Math.pow((u - (((tp * .12 + r * .2) % 1.4) - .2)) / .08, 2)) * gate * (1 - v) + flash * (1 - m * .6);   // destello al expandirse
     finish(w, i, T, bloom * .8, bump, (.75 + .25 * Math.sin(T * .9 + u * 12 + r)) * patch);
-    if (flyer && w.LV[i] > 0) w.LV[i] = 2.9 + 1.7 * ((i * .618034) % 1) + .5 * Math.sin(w.twW[i] * T + w.twPh[i]);   // niveles medios: los colores se ven puros, sin quemarse a blanco
+    if (wB > 0 && w.LV[i] > 0) w.LV[i] += (2.9 + 1.7 * rnd + .5 * Math.sin(w.twW[i] * T + w.twPh[i]) - w.LV[i]) * wB;   // niveles medios: colores puros, sin quemarse a blanco
+    if (thr < .999 && thr - w.rk[i] < .04) w.LV[i] *= .45 + .55 * (thr - w.rk[i]) * 25;      // los que van a desaparecer se atenúan antes (sin parpadeo)
+    if (settled && w.LV[i] > .55 && w.LV[i] < 1) w.LV[i] = 1;      // el titileo ya no cruza el umbral de dibujo
   }
 }
 
@@ -548,10 +558,10 @@ function project(x, y, z, out) {
 const po = { x: 0, y: 0, inv: 0, cz: 0 };
 
 function render(t, dt) {
-  frameNo++; const w = W; if (!w || CW < 2 || CH < 2) return; eff = Math.round(quality * capFrac * 20) / 20;   // cuantizado: las partículas no entran y salen cada cuadro (sin parpadeo)
+  frameNo++; const w = W; if (!w || CW < 2 || CH < 2) return; eff += (quality * capFrac - eff) * .04;   // cambia muy despacio: las partículas no entran y salen de golpe (sin parpadeo)
   if (atlasFull) resetAtlas();
   // velocidades: aurora 1.3×, luna 1.56× (+20 %), rosa 1.365× (+5 %)
-  const Tr = (t - cfg.tRose) * cfg.roseSpeed * SP * 1.05, Tm = (t - cfg.tMoon) * SP * 1.2, Ta = (t - cfg.tAur) * SP;
+  const Tr = (t - cfg.tRose) * cfg.roseSpeed * SP * 1.05, Tm = (t - cfg.tMoon) * SP * 1.2 * 1.4, Ta = (t - cfg.tAur) * SP;
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, CW, CH);
   camAt(t);
   if (Ta >= 0) computeAur(w, Ta, t); if (Tm >= 0) computeMoon(w, Tm, t); if (Tr >= 0) computeRose(w, Tr);
@@ -579,11 +589,11 @@ function render(t, dt) {
   const ranges = [Tr >= 0 ? [0, w.nR] : null, Tm >= 0 ? [w.nM0, w.nM1] : null, Ta >= 0 ? [w.nA0, w.N] : null];
   for (const rg of ranges) { if (!rg) continue;
     for (let i = rg[0]; i < rg[1]; i++) {
-      let lv = LV[i]; if (lv < .9 || rk[i] > qf) continue;
+      let lv = LV[i]; if (lv < .9 || rk[i] > qf) continue; if (qf < .999 && qf - rk[i] < .05) lv = .9 + (lv - .9) * (qf - rk[i]) * 20;
       const dx = PX[i] - cx0, dy = PY[i] - cy0, dz = PZ[i] - cz0, cz = dx * fx + dy * fy + dz * fz; if (cz < 60) continue;
       const inv = F / cz, sx = hw + (dx * rx + dy * ry + dz * rz) * inv, sy = hh - (dx * ux + dy * uy + dz * uz) * inv;
       const g = gs[i], pxs = SIZES[size[i]] * g * inv; if (sx < -pxs * 2 || sx > CW + pxs * 2 || sy < -pxs * 2 || sy > CH + pxs * 2) continue;
-      if (cz > 3200) { lv *= Math.max(.62, 1 - (cz - 3200) / 12000); if (lv < .9) continue; }
+      if (cz > 3200) lv = Math.max(.9, lv * Math.max(.62, 1 - (cz - 3200) / 12000));
       const li = lv >= NLV ? NLV - 1 : lv | 0, s = inv / ref * g; let key, ang = 9;
       if (pxs < 3.2) key = -1 - (pal[i] * NLV + li);               // punto (sin glifo)
       else {
@@ -624,7 +634,7 @@ function render(t, dt) {
   // control manual: vuelve poco a poco al paseo automático
   if (t < cfg.tFin && t - user.last > 3.5) { const k = 1 - Math.exp(-dt * .9); user.yaw -= user.yaw * k; user.pitch -= user.pitch * k; user.px -= user.px * k; user.py -= user.py * k; user.zoom += (1 - user.zoom) * k; }
   if (t >= cfg.tFin && !user.drag) { user.yaw += user.vy * dt; user.pitch = clip(user.pitch + user.vp * dt, -1.3, 1.3); const kk = Math.exp(-dt * 1.5); user.vy *= kk; user.vp *= kk; }   // inercia al soltar: la exploración se siente fluida
-  { const f = Math.max(.05, eff), target = clip(maxDraw * f / Math.max(1, n) / Math.max(.05, quality), .12, 1); if (Math.abs(target - capFrac) > .06) capFrac += (target - capFrac) * .05; }   // tope de glifos por cuadro (con zona muerta: no oscila)
+  { const f = Math.max(.05, eff), target = clip(maxDraw * f / Math.max(1, n) / Math.max(.05, quality), .12, 1); if (target < capFrac - .08) capFrac += (target - capFrac) * .05; else if (target > capFrac + .2) capFrac += (target - capFrac) * .004; }   // tope de glifos por cuadro (con zona muerta: no oscila)
   return n;
 }
 
@@ -636,10 +646,10 @@ function adapt(ms) {
   emaMs += (ms - emaMs) * .08;
   if (emaMs > 26) { lowT += ms; highT = 0; } else if (emaMs < 17.5) { highT += ms; lowT = 0; } else { lowT = highT = 0; }
   if (lowT > 900) { lowT = 0; quality = Math.max(.45, quality - .1); glowEvery = quality < .7 ? 3 : 2; }
-  if (highT > 9000) { highT = 0; quality = Math.min(1, quality + .1); glowEvery = quality < .7 ? 3 : 2; }
+  // la calidad no vuelve a subir durante la reproducción (subir y bajar hacía parpadear partículas)
 }
 
 function configure(c) { Object.assign(cfg, c); if (CW) buildTour(); }
-function reset() { sparkles = []; sparkAcc = 0; srand = mulberry(99); if (W) { W.tinit.fill(0); W.seen.fill(0); } user.yaw = user.pitch = user.px = user.py = 0; user.zoom = 1; }
+function reset() { if (!lockQ) quality = 1; capFrac = 1; eff = 1; sparkles = []; sparkAcc = 0; srand = mulberry(99); if (W) { W.tinit.fill(0); W.seen.fill(0); } user.yaw = user.pitch = user.px = user.py = 0; user.zoom = 1; }
 window.Engine = { get atlasFull() { return atlasFull; }, get atlasPages() { return pages.length; }, refresh() { if (W) { resetAtlas(); glowFrame = 0; } }, build, setView, configure, render, adapt, reset, setQuality, warm, user, get cam() { return cam; }, get tour() { return tour; }, get ready() { return !!W; }, get quality() { return quality; }, get count() { return W ? W.N : 0 }, get baseD() { return baseD; } };
 })();
